@@ -209,6 +209,12 @@ test('Site notifications can be counted, listed, opened and marked as read by th
   await assert.rejects(() => openSiteNotification(dal, other.id, first), NotFoundError);
   assert.equal(await openSiteNotification(dal, owner.id, first), '/tool/forum/thread/a#comment-1');
   assert.equal(await countUnreadNotifications(dal, owner.id), 1);
+  const firstReadAt = (await listSiteNotifications(dal, owner.id)).find(item => item.id === first)?.readAt;
+  assert.ok(firstReadAt instanceof Date);
+  // Reopening still leads to the notification and keeps when it was first read.
+  assert.equal(await openSiteNotification(dal, owner.id, first), '/tool/forum/thread/a#comment-1');
+  const reopened = (await listSiteNotifications(dal, owner.id)).find(item => item.id === first);
+  assert.equal(reopened?.readAt?.getTime(), firstReadAt.getTime());
 
   // Malformed IDs are unknown notifications: nothing opens, nothing is marked read.
   await assert.rejects(() => openSiteNotification(dal, owner.id, 'x'), NotFoundError);
@@ -223,6 +229,13 @@ test('Site notifications can be counted, listed, opened and marked as read by th
   const list = await listSiteNotifications(dal, owner.id);
   assert.deepEqual(list.map(item => item.subject), ['Second', 'First']);
   assert.ok(list.every(item => item.readAt instanceof Date));
+  assert.ok(list.every(item => item.actorName === other.displayName));
+
+  await createSiteNotification(dal, { userId: owner.id, kind: 'page.revert', url: '/x', subject: 'No actor' });
+  const withoutActor = await findLatestUnreadNotification(dal, owner.id);
+  assert.equal(withoutActor?.subject, 'No actor');
+  assert.equal(withoutActor?.actorUserId, null);
+  assert.equal(withoutActor?.actorName, null);
 });
 
 test('Notification pages expose older entries and mark all unread entries as read', async () => {

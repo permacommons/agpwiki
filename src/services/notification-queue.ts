@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import type { PoolClient } from 'pg';
 import type { DataAccessLayer } from 'rev-dal/lib/data-access-layer';
 
 import NotificationDelivery from '../models/notification-delivery.js';
@@ -82,19 +83,14 @@ export const claimPendingNotificationJobs = async (
   };
 };
 
-export const resetProcessingNotificationJobs = async (dal: DataAccessLayer) => {
-  const result = await dal.query(
-    `UPDATE ${NotificationJob.tableName}
-     SET status = 'pending',
-         locked_at = NULL,
-         lock_token = NULL
-     WHERE status = 'processing'
-       AND locked_at IS NOT NULL
-     RETURNING id`,
-    []
-  );
+export const resetProcessingNotificationJobs = async (dal: DataAccessLayer, transaction?: PoolClient) => {
+  const Jobs = dal.getModel(NotificationJob);
+  const result = await Jobs.filterWhere({
+    status: 'processing',
+    lockedAt: Jobs.ops.neq(null),
+  }).update({ status: 'pending', lockedAt: null, lockToken: null }, { transaction });
 
-  return result.rows.length;
+  return result.rowCount;
 };
 
 export const markNotificationJobProcessed = async (jobId: string) => {

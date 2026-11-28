@@ -2,6 +2,8 @@ import type { PoolClient } from 'pg';
 import type { DataAccessLayer } from 'rev-dal/lib/data-access-layer';
 
 import { InvalidRequestError, NotFoundError } from '../lib/errors.js';
+import User from '../models/user.js';
+import UserRole from '../models/user-role.js';
 import {
   isValidRole,
   SITE_ADMIN_ROLE,
@@ -144,12 +146,12 @@ export async function updateUserRightsBelowSiteAdmin(
 
   return dal.transaction(async transaction => {
     // Serialize replacements before reading roles, including users with no roles yet.
-    const locked = await dal.query(
-      'SELECT id FROM users WHERE id = $1 AND email_verified_at IS NOT NULL FOR UPDATE',
-      [userId],
-      transaction
-    );
-    if (!locked.rows.length) {
+    const Users = dal.getModel(User);
+    const locked = await Users.filterWhere({ id: userId, emailVerifiedAt: Users.ops.neq(null) })
+      .withTransaction(transaction)
+      .forUpdate()
+      .first();
+    if (!locked) {
       throw new NotFoundError('Verified user not found.', { userId });
     }
 
@@ -166,17 +168,13 @@ export async function updateUserRightsBelowSiteAdmin(
     })).filter(change => change.before !== change.after);
 
     if (changes.length) {
-      await dal.query(
-        'DELETE FROM user_roles WHERE user_id = $1 AND role = ANY($2::text[])',
-        [userId, EDITABLE_USER_RIGHTS],
-        transaction
-      );
+      const Role = dal.getModel(UserRole);
+      const [firstRight, ...otherRights] = EDITABLE_USER_RIGHTS;
+      if (firstRight) {
+        await Role.filterWhere({ userId, role: Role.ops.in([firstRight, ...otherRights]) }).delete({ transaction });
+      }
       for (const role of uniqueDesiredRoles) {
-        await dal.query(
-          'INSERT INTO user_roles (user_id, role) VALUES ($1, $2) ON CONFLICT (user_id, role) DO NOTHING',
-          [userId, role],
-          transaction
-        );
+        await Role.insertIfAbsent({ userId, role }, { conflictFields: ['userId', 'role'], transaction });
       }
     }
 

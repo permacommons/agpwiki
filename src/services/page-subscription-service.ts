@@ -1,4 +1,5 @@
 import type { DataAccessLayer } from 'rev-dal/lib/data-access-layer';
+import PageSubscription from '../models/page-subscription.js';
 
 export interface FollowedPage {
   pageId: string;
@@ -8,28 +9,25 @@ export interface FollowedPage {
 }
 
 export const followPage = async (dalInstance: DataAccessLayer, pageId: string, userId: string) => {
-  await dalInstance.query(
-    `INSERT INTO page_subscriptions (page_id, user_id) VALUES ($1, $2)
-     ON CONFLICT (page_id, user_id) DO NOTHING`,
-    [pageId, userId]
+  await dalInstance.getModel(PageSubscription).insertIfAbsent(
+    { pageId, userId },
+    { conflictFields: ['pageId', 'userId'] }
   );
 };
 
 export const unfollowPage = async (dalInstance: DataAccessLayer, pageId: string, userId: string) => {
-  await dalInstance.query('DELETE FROM page_subscriptions WHERE page_id = $1 AND user_id = $2', [pageId, userId]);
+  await dalInstance.getModel(PageSubscription).filterWhere({ pageId, userId }).delete();
 };
 
 export const isFollowingPage = async (dalInstance: DataAccessLayer, pageId: string, userId: string) => {
-  const result = await dalInstance.query(
-    'SELECT 1 FROM page_subscriptions WHERE page_id = $1 AND user_id = $2',
-    [pageId, userId]
-  );
-  return (result.rowCount ?? 0) > 0;
+  const subscription = await dalInstance.getModel(PageSubscription).filterWhere({ pageId, userId })
+    .select('pageId').first();
+  return subscription !== null;
 };
 
 export const listPageFollowerUserIds = async (dalInstance: DataAccessLayer, pageId: string) => {
-  const result = await dalInstance.query('SELECT user_id FROM page_subscriptions WHERE page_id = $1', [pageId]);
-  return (result.rows as Array<{ user_id: string }>).map(row => row.user_id);
+  const subscriptions = await dalInstance.getModel(PageSubscription).filterWhere({ pageId }).select('userId');
+  return subscriptions.map(subscription => subscription.userId);
 };
 
 /** The pages someone follows, newest first, with their current address and title. */

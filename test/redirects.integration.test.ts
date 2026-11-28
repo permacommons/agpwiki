@@ -5,6 +5,7 @@ import http from 'node:http';
 import test from 'node:test';
 
 import express from 'express';
+import { QueryError } from 'rev-dal/lib/errors';
 
 import { initializePostgreSQL } from '../src/db.js';
 import { ConflictError, NotFoundError } from '../src/lib/errors.js';
@@ -192,7 +193,7 @@ test('A failed alias creation rolls back the blog post rename', async t => {
       { slug: originalSlug, newSlug: `${prefix}-new`, revSummary: { en: 'Rename.' } },
       user.id
     ),
-    error => error === failure
+    error => error instanceof QueryError && error.originalError === failure
   );
   assert.equal(aliasAttempts, 1);
   const after = await dal.query('SELECT slug, _rev_id FROM posts WHERE id = $1', [post.id]);

@@ -2,6 +2,8 @@ import type { DataAccessLayer } from 'rev-dal/lib/data-access-layer';
 import { type ChangeCursor, cursorTimeSql } from '../lib/change-cursor.js';
 import { NotFoundError } from '../lib/errors.js';
 import { isUuid } from '../lib/uuid.js';
+import Notification from '../models/notification.js';
+import User from '../models/user.js';
 
 export interface SiteNotification {
   id: string;
@@ -37,10 +39,25 @@ const toSiteNotification = (row: Record<string, unknown>): SiteNotification => (
   readAt: (row.read_at as Date | null) ?? null,
 });
 
-const SELECT_WITH_ACTOR = `SELECT n.id, n.kind, n.actor_user_id, u.display_name AS actor_name, n.url, n.subject,
-       n.excerpt, n.created_at, n.read_at
-  FROM notifications n
-  LEFT JOIN users u ON u.id = n.actor_user_id`;
+const selectWithActor = async (query: ReturnType<typeof Notification.filterWhere>) => {
+  const rows = await query.selectRelated({
+    fields: ['id', 'kind', 'actorUserId', 'url', 'subject', 'excerpt', 'createdAt', 'readAt'],
+    relations: { actor: { fields: ['displayName'] } },
+  });
+  return rows.map(
+    ({ actor, ...row }): SiteNotification => ({
+      id: row.id as string,
+      kind: row.kind,
+      actorUserId: row.actorUserId ?? null,
+      actorName: actor?.displayName ?? null,
+      url: row.url,
+      subject: row.subject,
+      excerpt: row.excerpt ?? null,
+      createdAt: row.createdAt as Date,
+      readAt: row.readAt ?? null,
+    })
+  );
+};
 
 /** Notification links stay on the site: only local paths are stored. */
 const ensureLocalPath = (url: string) => (url.startsWith('/') && !url.startsWith('//') ? url : '/');
@@ -49,94 +66,84 @@ export const createSiteNotification = async (
   dal: DataAccessLayer,
   input: SiteNotificationInput
 ): Promise<string> => {
-  const result = await dal.query(
-    `INSERT INTO notifications (user_id, kind, actor_user_id, url, subject, excerpt, job_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7)
-     RETURNING id`,
-    [
-      input.userId,
-      input.kind,
-      input.actorUserId ?? null,
-      ensureLocalPath(input.url),
-      input.subject,
-      input.excerpt ?? null,
-      input.jobId ?? null,
-    ]
-  );
-  return (result.rows[0] as { id: string }).id;
+  const notification = await dal.getModel(Notification).create({
+    userId: input.userId,
+    kind: input.kind,
+    actorUserId: input.actorUserId ?? null,
+    url: ensureLocalPath(input.url),
+    subject: input.subject,
+    excerpt: input.excerpt ?? null,
+    jobId: input.jobId ?? null,
+  });
+  return notification.id as string;
 };
 
-export const countUnreadNotifications = async (dal: DataAccessLayer, userId: string) => {
-  const result = await dal.query(
-    'SELECT COUNT(*)::int AS count FROM notifications WHERE user_id = $1 AND read_at IS NULL',
-    [userId]
-  );
-  return (result.rows[0] as { count: number }).count;
-};
+export const countUnreadNotifications = (dal: DataAccessLayer, userId: string) =>
+  dal.getModel(Notification).filterWhere({ userId, readAt: null }).count();
 
-export const countSiteNotifications = async (dal: DataAccessLayer, userId: string) => {
-  const result = await dal.query('SELECT COUNT(*)::int AS count FROM notifications WHERE user_id = $1', [userId]);
-  return (result.rows[0] as { count: number }).count;
-};
+export const countSiteNotifications = (dal: DataAccessLayer, userId: string) =>
+  dal.getModel(Notification).filterWhere({ userId }).count();
 
 export const findLatestUnreadNotification = async (dal: DataAccessLayer, userId: string) => {
-  const result = await dal.query(
-    `${SELECT_WITH_ACTOR} WHERE n.user_id = $1 AND n.read_at IS NULL ORDER BY n.created_at DESC LIMIT 1`,
-    [userId]
+  const [latest] = await selectWithActor(
+    dal
+      .getModel(Notification)
+      .filterWhere({ userId, readAt: null })
+      .orderBy('createdAt', 'DESC')
+      .orderBy('id', 'DESC')
+      .limit(1)
   );
-  return result.rows[0] ? toSiteNotification(result.rows[0] as Record<string, unknown>) : null;
+  return latest ?? null;
 };
 
-export const listSiteNotifications = async (
+export const listSiteNotifications = (
   dal: DataAccessLayer,
   userId: string,
   { limit = 50, offset = 0 }: { limit?: number; offset?: number } = {}
-) => {
-  const result = await dal.query(
-    `${SELECT_WITH_ACTOR} WHERE n.user_id = $1 ORDER BY n.created_at DESC, n.id DESC LIMIT $2 OFFSET $3`,
-    [userId, Math.min(Math.max(limit, 1), 200), Math.max(offset, 0)]
+) =>
+  selectWithActor(
+    dal
+      .getModel(Notification)
+      .filterWhere({ userId })
+      .orderBy('createdAt', 'DESC')
+      .orderBy('id', 'DESC')
+      .limit(Math.min(Math.max(limit, 1), 200))
+      .offset(Math.max(offset, 0))
   );
-  return (result.rows as Array<Record<string, unknown>>).map(toSiteNotification);
-};
 
 /** Mark one notification as read and return where it points. */
 export const openSiteNotification = async (dal: DataAccessLayer, userId: string, id: string) => {
   if (!isUuid(id)) throw new NotFoundError('Notification not found.', { id });
-  const result = await dal.query(
-    `UPDATE notifications SET read_at = COALESCE(read_at, NOW())
-      WHERE id = $1 AND user_id = $2
-      RETURNING url`,
-    [id, userId]
+  const Notifications = dal.getModel(Notification);
+  const { rows } = await Notifications.filterWhere({ id, userId, readAt: null }).update(
+    { readAt: new Date() },
+    { returning: ['url'] }
   );
-  const row = result.rows[0] as { url: string } | undefined;
-  if (!row) throw new NotFoundError('Notification not found.', { id });
-  return row.url;
+  const url = rows[0]?.url ?? (await Notifications.filterWhere({ id, userId }).first())?.url;
+  if (!url) throw new NotFoundError('Notification not found.', { id });
+  return url;
 };
 
-export const markSiteNotificationsRead = async (
-  dal: DataAccessLayer,
-  userId: string,
-  id?: string
-) => {
+export const markSiteNotificationsRead = async (dal: DataAccessLayer, userId: string, id?: string) => {
   // A malformed ID matches no notification. It must not fall through to
   // "mark all as read", which is what a missing ID means.
   if (id !== undefined && !isUuid(id)) return 0;
-  const result = id
-    ? await dal.query(
-        'UPDATE notifications SET read_at = NOW() WHERE id = $1 AND user_id = $2 AND read_at IS NULL',
-        [id, userId]
-      )
-    : await dal.query('UPDATE notifications SET read_at = NOW() WHERE user_id = $1 AND read_at IS NULL', [
-        userId,
-      ]);
-  return result.rowCount ?? 0;
+  const { rowCount } = await dal
+    .getModel(Notification)
+    .filterWhere({ userId, readAt: null, ...(id ? { id } : {}) })
+    .update({ readAt: new Date() });
+  return rowCount;
 };
 
 export interface SiteNotificationSince extends SiteNotification {
   cursor: ChangeCursor;
 }
 
-/** Someone's notifications after a cursor, oldest first. */
+/**
+ * Someone's notifications after a cursor, oldest first. Stays in SQL because
+ * every page, including the last, must return a cursor with Postgres's
+ * microseconds; chronologicalFeed() returns no cursor for the last page.
+ */
 export const listSiteNotificationsAfter = async (
   dal: DataAccessLayer,
   userId: string,
@@ -145,8 +152,8 @@ export const listSiteNotificationsAfter = async (
   const result = await dal.query(
     `SELECT n.id, n.kind, n.actor_user_id, u.display_name AS actor_name, n.url, n.subject,
             n.excerpt, n.created_at, n.read_at, ${cursorTimeSql('n.created_at')} AS cursor_time
-       FROM notifications n
-       LEFT JOIN users u ON u.id = n.actor_user_id
+       FROM ${Notification.tableName} n
+       LEFT JOIN ${User.tableName} u ON u.id = n.actor_user_id
       WHERE n.user_id = $1
         AND (n.created_at, n.id) > ($2::timestamptz, $3::uuid)
         AND ($4::boolean = false OR n.read_at IS NULL)
@@ -164,11 +171,13 @@ export const listSiteNotificationsAfter = async (
 
 /** Mark some of someone's notifications as read; IDs that are not theirs are skipped. */
 export const markSiteNotificationsReadByIds = async (dal: DataAccessLayer, userId: string, ids: string[]) => {
-  const valid = ids.filter(isUuid);
-  if (!valid.length) return 0;
-  const result = await dal.query(
-    'UPDATE notifications SET read_at = NOW() WHERE id = ANY($1::uuid[]) AND user_id = $2 AND read_at IS NULL',
-    [valid, userId]
-  );
-  return result.rowCount ?? 0;
+  const [first, ...rest] = ids.filter(isUuid);
+  if (!first) return 0;
+  const Notifications = dal.getModel(Notification);
+  const { rowCount } = await Notifications.filterWhere({
+    id: Notifications.ops.in([first, ...rest]),
+    userId,
+    readAt: null,
+  }).update({ readAt: new Date() });
+  return rowCount;
 };

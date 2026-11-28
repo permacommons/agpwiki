@@ -99,7 +99,10 @@ test('User rights update rolls back deletion when insertion fails', async t => {
       }
       return originalQuery(...args);
     });
-    await assert.rejects(updateUserRightsBelowSiteAdmin(dal, user.id, [BLOG_AUTHOR_ROLE]), failure);
+    // The DAL wraps query errors, so match the injected failure by message.
+    await assert.rejects(updateUserRightsBelowSiteAdmin(dal, user.id, [BLOG_AUTHOR_ROLE]), {
+      message: failure.message,
+    });
     queryMock.mock.restore();
     const rows = await dal.query('SELECT role FROM user_roles WHERE user_id = $1 ORDER BY role', [user.id]);
     assert.deepEqual(rows.rows.map(row => row.role), [SITE_ADMIN_ROLE, WIKI_ADMIN_ROLE].sort());

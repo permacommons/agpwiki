@@ -1,8 +1,13 @@
 import type { DataAccessLayer } from 'rev-dal/lib/data-access-layer';
 
 import AgentAccessRequest from '../models/agent-access-request.js';
+import ApiToken from '../models/api-token.js';
+import AuthSession from '../models/auth-session.js';
 import type { AgentAccessRequestInstance } from '../models/manifests/agent-access-request.js';
 import type { UserInstance } from '../models/manifests/user.js';
+import OAuthAccessToken from '../models/oauth-access-token.js';
+import OAuthAuthorizationCode from '../models/oauth-authorization-code.js';
+import OAuthRefreshToken from '../models/oauth-refresh-token.js';
 import User from '../models/user.js';
 import UserNoticeDismissal from '../models/user-notice-dismissal.js';
 
@@ -46,30 +51,20 @@ export const getAgentAccessStatus = (
 
 export const revokeAllUserAccess = async (dal: DataAccessLayer, userId: string) => {
   const revokedAt = new Date();
-  await Promise.all([
-    dal.query(
-      'UPDATE auth_sessions SET revoked_at = $2 WHERE user_id = $1 AND revoked_at IS NULL',
-      [userId, revokedAt]
-    ),
-    dal.query(
-      'UPDATE api_tokens SET revoked_at = $2 WHERE user_id = $1 AND revoked_at IS NULL',
-      [userId, revokedAt]
-    ),
-    dal.query(
-      'UPDATE oauth_access_tokens SET revoked_at = $2 WHERE user_id = $1 AND revoked_at IS NULL',
-      [userId, revokedAt]
-    ),
-    dal.query(
-      'UPDATE oauth_refresh_tokens SET revoked_at = $2 WHERE user_id = $1 AND revoked_at IS NULL',
-      [userId, revokedAt]
-    ),
+  await dal.transaction(async transaction => {
+    const update = { revokedAt };
+    const options = { transaction };
+    await dal.getModel(AuthSession).filterWhere({ userId, revokedAt: null }).update(update, options);
+    await dal.getModel(ApiToken).filterWhere({ userId, revokedAt: null }).update(update, options);
+    await dal.getModel(OAuthAccessToken).filterWhere({ userId, revokedAt: null }).update(update, options);
+    await dal.getModel(OAuthRefreshToken).filterWhere({ userId, revokedAt: null }).update(update, options);
     // Authorization codes are short-lived single-use tokens; mark them consumed
     // here to revoke outstanding codes without adding a separate revocation path.
-    dal.query(
-      'UPDATE oauth_authorization_codes SET consumed_at = $2 WHERE user_id = $1 AND consumed_at IS NULL',
-      [userId, revokedAt]
-    ),
-  ]);
+    await dal.getModel(OAuthAuthorizationCode).filterWhere({ userId, consumedAt: null }).update(
+      { consumedAt: revokedAt },
+      { transaction }
+    );
+  });
 };
 
 export const blockUserAccount = async (

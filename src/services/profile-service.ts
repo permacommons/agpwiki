@@ -1,6 +1,7 @@
 import type { DataAccessLayer } from 'rev-dal/lib/data-access-layer';
 import { ForbiddenError, InvalidRequestError } from '../lib/errors.js';
 import { isProfileSlug, profileUsernameOf } from '../lib/profile-paths.js';
+import User from '../models/user.js';
 import { getUserRoles, userHasRole, WIKI_ADMIN_ROLE } from './roles.js';
 
 export interface ProfileOwner {
@@ -14,16 +15,9 @@ export const findProfileOwner = async (
   dalInstance: DataAccessLayer,
   username: string
 ): Promise<ProfileOwner | null> => {
-  const result = await dalInstance.query(
-    'SELECT id, username, display_name, created_at FROM users WHERE username = $1',
-    [username]
-  );
-  const row = result.rows[0] as
-    | { id: string; username: string; display_name: string; created_at: Date | null }
-    | undefined;
-  return row
-    ? { id: row.id, username: row.username, displayName: row.display_name, createdAt: row.created_at ?? null }
-    : null;
+  const row = await dalInstance.getModel(User).filterWhere({ username })
+    .select('id', 'username', 'displayName', 'createdAt').first();
+  return row ? { ...row, createdAt: row.createdAt ?? null } : null;
 };
 
 /** The contributor whose profile this address is, if any. */
