@@ -26,6 +26,13 @@ Database-backed rendering loaders, reference validators, and recent-history
 queries belong in `src/services/`; pure extraction and format validation stay
 in `src/lib/`.
 
+Prefer typed rev-dal operations and avoid raw SQL where the DAL can express
+the query with equivalent behavior and performance. When raw SQL is required
+and a reusable DAL abstraction is justified, check for an existing issue in
+https://github.com/permacommons/rev-dal/issues and open one if the gap is
+untracked. Include the concrete use case and the behavior the abstraction
+must preserve.
+
 MCP private SDK registry access and custom request dispatch live in
 `src/mcp/sdk-dispatch.ts`. When changing that adapter or upgrading the SDK,
 check the client-level contracts in `test/mcp-sdk-dispatch.test.ts`.
