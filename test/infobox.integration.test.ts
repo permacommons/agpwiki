@@ -360,7 +360,7 @@ test('Page writes reject invalid local dates without creating or revising a page
   assert.deepEqual(unchanged.infoboxValues, created.infoboxValues);
 });
 
-test('A delayed cache miss does not refetch a snapshot already saved by another caller', async () => {
+test('A delayed cache miss does not refetch a snapshot already saved by another caller', async t => {
   const dal = await getDal();
   const qid = testQid();
   let releaseFetch!: () => void;
@@ -383,29 +383,25 @@ test('A delayed cache miss does not refetch a snapshot already saved by another 
     },
   });
   let delayed = false;
-  const delayedDal = new Proxy(dal, {
-    get(target, property) {
-      if (property !== 'query') return Reflect.get(target, property);
-      return async (sql: string, params: unknown[]) => {
-        const result = await target.query(sql, params);
-        if (!delayed && sql.startsWith('SELECT snapshot, fetched_at')) {
-          delayed = true;
-          assert.equal(result.rowCount, 0);
-          events.push('second lookup observed an empty cache');
-          lookupRead();
-          await lookupGate;
-          events.push('second lookup delivered its earlier result');
-        }
-        return result;
-      };
-    },
+  const query = dal.query.bind(dal);
+  t.mock.method(dal, 'query', async (...args: Parameters<typeof dal.query>) => {
+    const result = await query(...args);
+    if (!delayed && args[0].startsWith('SELECT') && args[0].includes('FROM wikidata_items') && fetchCount === 1) {
+      delayed = true;
+      assert.equal(result.rowCount, 0);
+      events.push('second lookup observed an empty cache');
+      lookupRead();
+      await lookupGate;
+      events.push('second lookup delivered its earlier result');
+    }
+    return result;
   });
   let first: Promise<WikidataSnapshot | null> | undefined;
   let second: Promise<WikidataSnapshot | null> | undefined;
   try {
     first = service.getSnapshot(dal, qid);
     await fetching;
-    second = service.getSnapshot(delayedDal, qid);
+    second = service.getSnapshot(dal, qid);
     await lookupCaptured;
     releaseFetch();
     assert.equal((await first)?.qid, qid);

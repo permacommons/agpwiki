@@ -2,6 +2,7 @@ import type { DataAccessLayer } from 'rev-dal/lib/data-access-layer';
 import { type ChangeCursor, cursorTimeSql } from '../lib/change-cursor.js';
 import { NotFoundError } from '../lib/errors.js';
 import { isUuid } from '../lib/uuid.js';
+import Notification from '../models/site-notification.js';
 
 export interface SiteNotification {
   id: string;
@@ -49,35 +50,23 @@ export const createSiteNotification = async (
   dal: DataAccessLayer,
   input: SiteNotificationInput
 ): Promise<string> => {
-  const result = await dal.query(
-    `INSERT INTO notifications (user_id, kind, actor_user_id, url, subject, excerpt, job_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7)
-     RETURNING id`,
-    [
-      input.userId,
-      input.kind,
-      input.actorUserId ?? null,
-      ensureLocalPath(input.url),
-      input.subject,
-      input.excerpt ?? null,
-      input.jobId ?? null,
-    ]
-  );
-  return (result.rows[0] as { id: string }).id;
+  const notification = await dal.getModel(Notification).create({
+    userId: input.userId,
+    kind: input.kind,
+    actorUserId: input.actorUserId ?? null,
+    url: ensureLocalPath(input.url),
+    subject: input.subject,
+    excerpt: input.excerpt ?? null,
+    jobId: input.jobId ?? null,
+  });
+  return notification.id;
 };
 
-export const countUnreadNotifications = async (dal: DataAccessLayer, userId: string) => {
-  const result = await dal.query(
-    'SELECT COUNT(*)::int AS count FROM notifications WHERE user_id = $1 AND read_at IS NULL',
-    [userId]
-  );
-  return (result.rows[0] as { count: number }).count;
-};
+export const countUnreadNotifications = (dal: DataAccessLayer, userId: string) =>
+  dal.getModel(Notification).filterWhere({ userId, readAt: null }).count();
 
-export const countSiteNotifications = async (dal: DataAccessLayer, userId: string) => {
-  const result = await dal.query('SELECT COUNT(*)::int AS count FROM notifications WHERE user_id = $1', [userId]);
-  return (result.rows[0] as { count: number }).count;
-};
+export const countSiteNotifications = (dal: DataAccessLayer, userId: string) =>
+  dal.getModel(Notification).filterWhere({ userId }).count();
 
 export const findLatestUnreadNotification = async (dal: DataAccessLayer, userId: string) => {
   const result = await dal.query(

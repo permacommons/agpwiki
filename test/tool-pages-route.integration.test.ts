@@ -12,7 +12,7 @@ import User from '../src/models/user.js';
 import { signOffPage, withdrawPageSignoff } from '../src/services/page-signoff-service.js';
 import { setProposalLinks } from '../src/services/proposal-links-service.js';
 import { setProposalStatus } from '../src/services/proposal-status-service.js';
-import { createWikiPage } from '../src/services/wiki-page-service.js';
+import { createWikiPage, updateWikiPage } from '../src/services/wiki-page-service.js';
 import { registerToolRoutes } from '../src/routes/tools.js';
 
 
@@ -103,6 +103,39 @@ test('GET /api/recent-changes accepts fractional and garbage limits', async () =
       const response = await fetch(`${server.url}/api/recent-changes?limit=${limit}`);
       assert.equal(response.status, 200, `limit=${limit}`);
     }
+  } finally {
+    await server.close();
+  }
+});
+
+test('GET /api/recent-changes includes archived revisions and excludes deleted revisions', async () => {
+  const server = await makeTestServer();
+  const dal = sharedDal ?? (await initializePostgreSQL());
+  const stamp = Date.now();
+  const slug = `recent-changes-visibility-${stamp}`;
+  try {
+    const user = await User.create({
+      username: `recentchanges${stamp}`,
+      displayName: 'Recent Changes Test',
+      email: `${slug}@example.com`,
+      passwordHash: randomBytes(32).toString('hex'),
+    });
+    const created = await createWikiPage(
+      dal,
+      { slug, title: { en: 'Recent Changes Visibility' }, body: { en: 'Original text.' } },
+      user.id
+    );
+    const updated = await updateWikiPage(
+      dal,
+      { slug, body: { en: 'Revised text.' }, revSummary: { en: 'Revise text.' } },
+      user.id
+    );
+    await dal.query('UPDATE pages SET _rev_deleted = true WHERE _rev_id = $1', [updated.currentRevId]);
+
+    const response = await fetch(`${server.url}/api/recent-changes?limit=100`);
+    assert.equal(response.status, 200);
+    const { changes } = (await response.json()) as { changes: Array<{ slug: string; revId: string }> };
+    assert.deepEqual(changes.filter(change => change.slug === slug).map(change => change.revId), [created.currentRevId]);
   } finally {
     await server.close();
   }

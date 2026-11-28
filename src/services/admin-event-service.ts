@@ -1,6 +1,8 @@
 import type { PoolClient } from 'pg';
 import type { DataAccessLayer } from 'rev-dal/lib/data-access-layer';
+import { createOperators } from 'rev-dal/lib/filter-where';
 import AdminEvent from '../models/admin-event.js';
+import WikiPage from '../models/wiki-page.js';
 
 export const ADMIN_EVENT_TARGET_WIKI_PAGE = 'wiki_page';
 
@@ -68,4 +70,29 @@ export const listRecentAdminEvents = async (
     .limit(normalizedLimit)
     .select('id', 'eventType', 'actorUserId', 'targetType', 'targetId', 'targetRevId', 'details', 'createdAt')
     .run();
+};
+
+export type AdminEventPageTarget = {
+  slug: string;
+  title: Record<string, string> | null;
+};
+
+export const loadAdminEventPageTargets = async (
+  dalInstance: DataAccessLayer,
+  events: AdminEventResult[]
+) => {
+  const revIds = events
+    .filter(event => event.targetType === ADMIN_EVENT_TARGET_WIKI_PAGE && event.targetRevId)
+    .map(event => event.targetRevId as string);
+  const [firstRevId, ...otherRevIds] = revIds;
+  if (!firstRevId) return new Map<string, AdminEventPageTarget>();
+
+  const { in: inRevisions } = createOperators<{ _revID: string }>();
+  const rows = await dalInstance.getModel(WikiPage).filterWhere({})
+    .includeStale()
+    .includeDeleted()
+    .revisionData({ _revID: inRevisions([firstRevId, ...otherRevIds], { cast: 'uuid[]' }) })
+    .select('_revID', 'slug', 'title');
+
+  return new Map(rows.map(row => [row._revID, { slug: row.slug, title: row.title ?? null }]));
 };
