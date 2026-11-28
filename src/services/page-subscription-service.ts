@@ -9,10 +9,9 @@ export interface FollowedPage {
 }
 
 export const followPage = async (dalInstance: DataAccessLayer, pageId: string, userId: string) => {
-  await dalInstance.query(
-    `INSERT INTO page_subscriptions (page_id, user_id) VALUES ($1, $2)
-     ON CONFLICT (page_id, user_id) DO NOTHING`,
-    [pageId, userId]
+  await dalInstance.getModel(PageSubscription).insertIfAbsent(
+    { pageId, userId },
+    { conflictFields: ['pageId', 'userId'] }
   );
 };
 

@@ -1,4 +1,3 @@
-import type { PoolClient } from 'pg';
 import type { DataAccessLayer } from 'rev-dal/lib/data-access-layer';
 import { NotFoundError, ValidationCollector } from '../lib/errors.js';
 import { forgetInRequest, memoizeInRequest } from '../lib/request-scope.js';
@@ -24,19 +23,6 @@ export interface ExperiencedStatus {
   // Edits counted towards the automatic status (capped at the minimum).
   countedEdits: number;
 }
-
-const readOverride = async (dalInstance: DataAccessLayer, userId: string, transaction?: PoolClient) => {
-  const result = await dalInstance.query(
-    'SELECT status, reason, decided_by, decided_at FROM experienced_editor_overrides WHERE user_id = $1',
-    [userId],
-    transaction
-  );
-  return (
-    (result.rows[0] as
-      | { status: ExperiencedOverride; reason: string | null; decided_by: string | null; decided_at: Date }
-      | undefined) ?? null
-  );
-};
 
 // LIMIT bounds returned candidates; reverted edits may require scanning more history.
 const lastingEditDatesSql = `SELECT rev_date FROM (
@@ -173,11 +159,15 @@ export const setExperiencedOverride = async (
 
   await dalInstance.transaction(async transaction => {
     // Lock the user because an automatic status has no override row to lock.
-    const locked = await dalInstance.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [userId], transaction);
-    if (!locked.rows.length) throw new NotFoundError(`User not found: ${userId}`, { userId });
-    const previous = await readOverride(dalInstance, userId, transaction);
+    const locked = await dalInstance.getModel(User).filterWhere({ id: userId })
+      .withTransaction(transaction)
+      .forUpdate()
+      .first();
+    if (!locked) throw new NotFoundError(`User not found: ${userId}`, { userId });
+    const Overrides = dalInstance.getModel(ExperiencedEditorOverride);
+    const previous = await Overrides.filterWhere({ userId }).withTransaction(transaction).first();
     if (override === null) {
-      await dalInstance.query('DELETE FROM experienced_editor_overrides WHERE user_id = $1', [userId], transaction);
+      await Overrides.filterWhere({ userId }).delete({ transaction });
     } else {
       await ExperiencedEditorOverride.upsert(
         { userId, status: override, reason: trimmedReason, decidedBy: actorUserId, decidedAt: new Date() },

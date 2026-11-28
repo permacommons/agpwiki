@@ -99,16 +99,13 @@ export const resetPasswordWithToken = async (
 ) => {
   const tokenHash = hashToken(token);
   const usedAt = new Date();
-  const claimResult = await dal.query(
-    `UPDATE password_reset_tokens
-     SET used_at = $2
-     WHERE token_hash = $1
-       AND used_at IS NULL
-       AND expires_at > $2
-     RETURNING user_id`,
-    [tokenHash, usedAt]
-  );
-  const userId = claimResult.rows[0]?.user_id;
+  const ResetTokens = dal.getModel(PasswordResetToken);
+  const claim = await ResetTokens.filterWhere({
+    tokenHash,
+    usedAt: null,
+    expiresAt: ResetTokens.ops.gt(usedAt),
+  }).update({ usedAt }, { returning: ['userId'] });
+  const userId = claim.rows[0]?.userId;
   if (typeof userId !== 'string') return null;
 
   const user = await User.filterWhere({ id: userId }).first();
@@ -117,10 +114,7 @@ export const resetPasswordWithToken = async (
   user.passwordHash = await hashPassword(password);
   await user.save();
 
-  await dal.query(
-    'UPDATE password_reset_tokens SET used_at = $2 WHERE user_id = $1 AND used_at IS NULL',
-    [user.id, usedAt]
-  );
+  await ResetTokens.filterWhere({ userId: user.id, usedAt: null }).update({ usedAt });
   await revokeAllUserAccess(dal, user.id);
 
   return user;

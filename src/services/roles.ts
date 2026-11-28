@@ -117,10 +117,7 @@ export async function grantRoleUpsert(
   userId: string,
   role: string
 ): Promise<void> {
-  await dal.query(
-    'INSERT INTO user_roles (user_id, role) VALUES ($1, $2) ON CONFLICT (user_id, role) DO NOTHING',
-    [userId, role]
-  );
+  await dal.getModel(UserRole).insertIfAbsent({ userId, role }, { conflictFields: ['userId', 'role'] });
 }
 
 /**

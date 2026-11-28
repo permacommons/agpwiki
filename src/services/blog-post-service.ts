@@ -393,7 +393,7 @@ export async function updateBlogPost(
     await saveWithExpectedRevision(post, expectedRevId, 'expectedRevId', { transaction });
     if (isRename) {
       if (aliasToRelease) {
-        await dalInstance.query('DELETE FROM post_aliases WHERE id = $1', [aliasToRelease.id], transaction);
+        await dalInstance.getModel(PostAlias).filterWhere({ id: aliasToRelease.id }).delete({ transaction });
       }
       if (keepAlias) {
         await dalInstance.getModel(PostAlias).create(
