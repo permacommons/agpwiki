@@ -51,6 +51,24 @@ export interface CitationClaimChange {
   prevRevId: string | null;
 }
 
+export async function listRecentWikiRevisions(dalInstance: DataAccessLayer, limit: number) {
+  const rows = await dalInstance.getModel(WikiPage).filterWhere({})
+    .includeStale()
+    .orderBy('_revDate', 'DESC')
+    .orderBy('_revID', 'DESC')
+    .limit(limit)
+    .select('slug', '_revID', '_revDate', '_revUser', '_revSummary', '_revTags');
+
+  return rows.map(row => ({
+    slug: row.slug,
+    revId: row._revID,
+    revDate: row._revDate,
+    revUser: row._revUser,
+    revSummary: row._revSummary ?? null,
+    revTags: row._revTags ?? [],
+  }));
+}
+
 /**
  * Fetch recent wiki page changes with window function to find previous revision.
  *

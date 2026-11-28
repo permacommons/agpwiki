@@ -3,6 +3,7 @@ import { PAGE_FORUM_CATEGORIES } from '../lib/forum-paths.js';
 import ForumComment from '../models/forum-comment.js';
 import ForumThread from '../models/forum-thread.js';
 import PageAlias from '../models/page-alias.js';
+import PostAlias from '../models/post-alias.js';
 
 /** Threads shown per page of a discussion; more load as the reader scrolls. */
 export const DISCUSSION_PAGE_SIZE = 20;
@@ -234,8 +235,8 @@ export const listPostDiscussionSlugs = async (
   dalInstance: DataAccessLayer,
   post: { id: string; slug: string }
 ): Promise<string[]> => {
-  const result = await dalInstance.query('SELECT slug FROM post_aliases WHERE post_id = $1', [post.id]);
-  return [post.slug, ...(result.rows as Array<{ slug: string }>).map(row => row.slug)];
+  const aliases = await dalInstance.getModel(PostAlias).filterWhere({ postId: post.id }).select('slug');
+  return [post.slug, ...aliases.map(alias => alias.slug)];
 };
 
 /**

@@ -15,7 +15,6 @@ import { resolveSafeTextWithFallback } from '../lib/safe-text.js';
 import { WIKI_LINK_PREVIEW_ENDPOINT } from '../lib/wiki-link-preview.js';
 import { createWikiLinkPreviewToken } from '../lib/wiki-link-preview-token.js';
 import { articlePages } from '../models/page-scope.js';
-import WikiPage from '../models/wiki-page.js';
 import {
   concatSafeText,
   escapeHtml,
@@ -25,9 +24,10 @@ import {
   type SafeText,
 } from '../render.js';
 import {
-  ADMIN_EVENT_TARGET_WIKI_PAGE,
+  type AdminEventPageTarget,
   type AdminEventResult,
   listRecentAdminEvents,
+  loadAdminEventPageTargets,
 } from '../services/admin-event-service.js';
 import {
   ARTICLE_ISSUE_KINDS,
@@ -52,6 +52,7 @@ import {
   getRecentCitationClaimChanges,
   getRecentMediaChanges,
   getRecentWikiChanges,
+  listRecentWikiRevisions,
   type MediaChange,
 } from '../services/recent-changes-service.js';
 import { getRecentPageChecks } from '../services/recent-checks-service.js';
@@ -344,37 +345,6 @@ const requireWikiAdmin = async (req: Request, res: Response) => {
   }
 
   return { session, dalInstance };
-};
-
-type AdminEventPageTarget = {
-  slug: string;
-  title: Record<string, string> | null;
-};
-
-const loadAdminEventPageTargets = async (
-  dalInstance: Awaited<ReturnType<typeof initializePostgreSQL>>,
-  events: AdminEventResult[]
-) => {
-  const revIds = events
-    .filter(event => event.targetType === ADMIN_EVENT_TARGET_WIKI_PAGE && event.targetRevId)
-    .map(event => event.targetRevId as string);
-  if (!revIds.length) return new Map<string, AdminEventPageTarget>();
-
-  const result = await dalInstance.query(
-    `SELECT _rev_id, slug, title
-     FROM ${WikiPage.tableName}
-     WHERE _rev_id = ANY($1::uuid[])`,
-    [revIds]
-  );
-
-  return new Map(
-    result.rows.map(
-      (row: { _rev_id: string; slug: string; title: Record<string, string> | null }) => [
-        row._rev_id,
-        { slug: row.slug, title: row.title ?? null },
-      ]
-    )
-  );
 };
 
 const formatAdminEventLabel = (eventType: string, t: TFunction) => {
@@ -1339,33 +1309,7 @@ export const registerToolRoutes = (app: Express) => {
     const limit = parseRecentLimit(req.query.limit);
 
     const dalInstance = await initializePostgreSQL();
-    const result = await dalInstance.query(
-      `SELECT slug, _rev_id, _rev_date, _rev_user, _rev_summary, _rev_tags, _old_rev_of
-       FROM ${WikiPage.tableName}
-       WHERE _rev_deleted = false
-       ORDER BY _rev_date DESC, _rev_id DESC
-       LIMIT $1`,
-      [limit]
-    );
-
-    const changes = result.rows.map(
-      (row: {
-        slug: string;
-        _rev_id: string;
-        _rev_date: string;
-        _rev_user: string | null;
-        _rev_summary: Record<string, string> | null;
-        _rev_tags: string[] | null;
-        _old_rev_of: string | null;
-      }) => ({
-        slug: row.slug,
-        revId: row._rev_id,
-        revDate: row._rev_date,
-        revUser: row._rev_user,
-        revSummary: row._rev_summary ?? null,
-        revTags: row._rev_tags ?? [],
-      })
-    );
+    const changes = await listRecentWikiRevisions(dalInstance, limit);
 
     res.json({ changes });
   });

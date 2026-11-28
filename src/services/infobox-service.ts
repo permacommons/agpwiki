@@ -9,6 +9,7 @@ import {
 } from '../lib/infobox-render.js';
 import type { InfoboxLocalValues } from '../lib/infobox-values.js';
 import type { WikidataImage, WikidataSnapshot } from '../lib/wikidata.js';
+import WikidataItem from '../models/wikidata-item.js';
 import { fetchWikidataSnapshot } from './wikidata-service.js';
 import { createWikimediaRequestService, WIKIMEDIA_REQUEST_TIMEOUT_MS } from './wikimedia-request-service.js';
 
@@ -81,10 +82,10 @@ export const createInfoboxService = (options: InfoboxServiceOptions = {}) => {
   const failedUntil = new Map<string, number>();
 
   const readCache = async (dal: DataAccessLayer, qid: string) => {
-    const result = await dal.query('SELECT snapshot, fetched_at FROM wikidata_items WHERE qid = $1', [qid]);
-    return result.rows[0] as { snapshot: WikidataSnapshot; fetched_at: Date } | undefined;
+    const row = await dal.getModel(WikidataItem).filterWhere({ qid }).select('snapshot', 'fetchedAt').first();
+    return row && { snapshot: row.snapshot as unknown as WikidataSnapshot, fetchedAt: row.fetchedAt };
   };
-  const isFresh = (row: { fetched_at: Date }) => now() - new Date(row.fetched_at).getTime() <= refreshAfterMs();
+  const isFresh = (row: { fetchedAt: Date }) => now() - row.fetchedAt.getTime() <= refreshAfterMs();
 
   const refresh = (dal: DataAccessLayer, qid: string): Promise<WikidataSnapshot | null> => {
     const running = pending.get(qid);
@@ -95,10 +96,9 @@ export const createInfoboxService = (options: InfoboxServiceOptions = {}) => {
         const cached = await readCache(dal, qid);
         if (cached && isFresh(cached)) return cached.snapshot;
         const snapshot = await fetchSnapshot(qid);
-        await dal.query(
-          `INSERT INTO wikidata_items (qid, snapshot, fetched_at) VALUES ($1, $2, $3)
-           ON CONFLICT (qid) DO UPDATE SET snapshot = EXCLUDED.snapshot, fetched_at = EXCLUDED.fetched_at`,
-          [qid, JSON.stringify(snapshot), new Date(now())]
+        await dal.getModel(WikidataItem).upsert(
+          { qid, snapshot: { ...snapshot }, fetchedAt: new Date(now()) },
+          { conflictFields: ['qid'], updateFields: ['snapshot', 'fetchedAt'] }
         );
         failedUntil.delete(qid);
         return snapshot;

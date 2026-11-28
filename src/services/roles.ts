@@ -1,4 +1,5 @@
 import type { DataAccessLayer } from 'rev-dal/lib/data-access-layer';
+import UserRole from '../models/user-role.js';
 
 export const SITE_ADMIN_ROLE = 'site_admin';
 export const WIKI_ADMIN_ROLE = 'wiki_admin';
@@ -42,8 +43,8 @@ export function listRoles(): Array<{ role: ValidRole; description: string }> {
  * @returns Array of role strings
  */
 export async function getUserRoles(dal: DataAccessLayer, userId: string): Promise<string[]> {
-  const result = await dal.query('SELECT role FROM user_roles WHERE user_id = $1', [userId]);
-  return result.rows.map(row => row.role as string);
+  const assignments = await dal.getModel(UserRole).filterWhere({ userId }).select('role');
+  return assignments.map(assignment => assignment.role);
 }
 
 /**
@@ -72,19 +73,15 @@ export async function userHasRole(
   userId: string,
   role: string
 ): Promise<boolean> {
-  const result = await dal.query(
-    'SELECT 1 FROM user_roles WHERE user_id = $1 AND role IN ($2, $3) LIMIT 1',
-    [userId, role, SITE_ADMIN_ROLE]
-  );
-  return result.rowCount !== null && result.rowCount > 0;
+  const Role = dal.getModel(UserRole);
+  const assignment = await Role.filterWhere({ userId, role: Role.ops.in([role, SITE_ADMIN_ROLE]) })
+    .select('role').first();
+  return assignment !== null;
 }
 
 const hasRoleAssignment = async (dal: DataAccessLayer, userId: string, role: string) => {
-  const result = await dal.query(
-    'SELECT 1 FROM user_roles WHERE user_id = $1 AND role = $2 LIMIT 1',
-    [userId, role]
-  );
-  return result.rowCount !== null && result.rowCount > 0;
+  const assignment = await dal.getModel(UserRole).filterWhere({ userId, role }).select('role').first();
+  return assignment !== null;
 };
 
 /**
@@ -104,7 +101,7 @@ export async function grantRole(
   if (hasExisting) {
     throw new Error(`User already has role ${role}.`);
   }
-  await dal.query('INSERT INTO user_roles (user_id, role) VALUES ($1, $2)', [userId, role]);
+  await dal.getModel(UserRole).create({ userId, role });
 }
 
 /**
@@ -143,5 +140,5 @@ export async function revokeRole(
   if (!hasExisting) {
     throw new Error(`User does not have role ${role}.`);
   }
-  await dal.query('DELETE FROM user_roles WHERE user_id = $1 AND role = $2', [userId, role]);
+  await dal.getModel(UserRole).filterWhere({ userId, role }).delete();
 }

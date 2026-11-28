@@ -15,6 +15,7 @@ import { validateNoStandardMarkdownImages } from '../lib/media-validation.js';
 import { toAddressForm } from '../lib/slug.js';
 import BlogPost from '../models/blog-post.js';
 import type { BlogPostInstance } from '../models/manifests/blog-post.js';
+import PostAlias from '../models/post-alias.js';
 import { assertCanDeleteBlogPost } from './authorization.js';
 import { validateCitationClaimRefs } from './citation-claim-validation-service.js';
 import { validateMediaRefs } from './media-reference-validation-service.js';
@@ -56,10 +57,8 @@ const validateSummary = (value: LocalizedMapInput, errors?: ValidationCollector)
 const findCurrentPostBySlug = async (slug: string) =>
   BlogPost.filterWhere({ slug, _oldRevOf: null, _revDeleted: false } as Record<string, unknown>).first();
 
-const findPostAlias = async (dalInstance: DataAccessLayer, slug: string) => {
-  const result = await dalInstance.query('SELECT id, post_id FROM post_aliases WHERE slug = $1', [slug]);
-  return (result.rows[0] as { id: string; post_id: string } | undefined) ?? null;
-};
+const findPostAlias = (dalInstance: DataAccessLayer, slug: string) =>
+  dalInstance.getModel(PostAlias).filterWhere({ slug }).select('id', 'postId').first();
 
 /** The current post at this address, or at an old address it was renamed from. */
 export const findCurrentPostBySlugOrAlias = async (dalInstance: DataAccessLayer, slug: string) => {
@@ -68,7 +67,7 @@ export const findCurrentPostBySlugOrAlias = async (dalInstance: DataAccessLayer,
   const alias = await findPostAlias(dalInstance, slug);
   if (!alias) return null;
   return BlogPost.filterWhere({
-    id: alias.post_id,
+    id: alias.postId,
     _oldRevOf: null,
     _revDeleted: false,
   } as Record<string, unknown>).first();
@@ -361,7 +360,7 @@ export async function updateBlogPost(
   assertExpectedRevision(post._revID, expectedRevId);
   const previousSlug = post.slug;
   const isRename = Boolean(normalizedNewSlug && normalizedNewSlug !== previousSlug);
-  let aliasToRelease: { id: string; post_id: string } | null = null;
+  let aliasToRelease: Awaited<ReturnType<typeof findPostAlias>> = null;
   if (normalizedNewSlug && isRename) {
     const slugMatch = await findCurrentPostBySlug(normalizedNewSlug);
     if (slugMatch) {
@@ -370,7 +369,7 @@ export async function updateBlogPost(
       });
     }
     const aliasMatch = await findPostAlias(dalInstance, normalizedNewSlug);
-    if (aliasMatch && aliasMatch.post_id !== post.id) {
+    if (aliasMatch && aliasMatch.postId !== post.id) {
       throw new ConflictError(`Blog post alias already exists: ${normalizedNewSlug}`, {
         slug: normalizedNewSlug,
       });
@@ -397,10 +396,9 @@ export async function updateBlogPost(
         await dalInstance.query('DELETE FROM post_aliases WHERE id = $1', [aliasToRelease.id], transaction);
       }
       if (keepAlias) {
-        await dalInstance.query(
-          'INSERT INTO post_aliases (post_id, slug, created_by) VALUES ($1, $2, $3)',
-          [post.id, previousSlug, userId],
-          transaction
+        await dalInstance.getModel(PostAlias).create(
+          { postId: post.id, slug: previousSlug, createdBy: userId },
+          { transaction }
         );
       }
     }
