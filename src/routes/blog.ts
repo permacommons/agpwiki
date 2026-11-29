@@ -34,6 +34,7 @@ import {
 } from './lib/content-language.js';
 import { getDiffLabels, renderEntityDiff } from './lib/diff.js';
 import { fetchUserNames, renderRevisionHistory } from './lib/history.js';
+import { hasInvalidRevisionQuery, renderNotFound } from './lib/not-found.js';
 
 const { mlString } = dal;
 
@@ -147,7 +148,7 @@ export const registerBlogRoutes = (app: Express) => {
               res.redirect(301, `/blog/${encodeURIComponent(match.slug)}${queryStringOf(req.originalUrl)}`);
               return null;
             }
-            res.status(404).type('text').send(req.t('page.notFound'));
+            renderNotFound(req, res);
             return null;
           }
           throw error;
@@ -162,7 +163,7 @@ export const registerBlogRoutes = (app: Express) => {
       const revisionsResult = await listBlogPostRevisions(dalInstance, slug);
       const revisions = revisionsResult.revisions;
       if (revisions.length === 0) {
-        res.status(404).type('text').send(req.t('page.notFound'));
+        renderNotFound(req, res);
         return;
       }
 
@@ -171,13 +172,15 @@ export const registerBlogRoutes = (app: Express) => {
         .filter((id): id is string => Boolean(id));
       const { userMap, usernames } = await fetchUserNames(dalInstance, userIds);
 
+      const missingRevision = () => renderNotFound(req, res, { kind: 'revision', currentPath: `/blog/${encodeURIComponent(post.slug)}` });
+      if (hasInvalidRevisionQuery(req)) return missingRevision();
       const selectedRevision = revIdParam
         ? await (async () => {
             try {
               return (await readBlogPostRevision(dalInstance, slug, revIdParam)).revision;
             } catch (error) {
               if (error instanceof NotFoundError) {
-                res.status(404).type('text').send(req.t('page.revisionNotFound'));
+                missingRevision();
                 return null;
               }
               throw error;
@@ -271,9 +274,8 @@ export const registerBlogRoutes = (app: Express) => {
             labels: diffLabels,
           });
         } catch (error) {
-          if (!(error instanceof NotFoundError)) {
-            throw error;
-          }
+          if (error instanceof NotFoundError) return missingRevision();
+          throw error;
         }
       }
 

@@ -5,6 +5,7 @@ import {
   extractLeadMarkdownSource,
   extractLocalPreviewHtml,
   extractWikipediaPreviewHtml,
+  fetchWikipediaPreviewForSlug,
   sanitizeWikipediaParagraphHtml,
 } from '../src/services/wiki-link-preview-service.js';
 
@@ -64,4 +65,23 @@ test('extractLocalPreviewHtml keeps the first paragraph and removes citation gro
     '<p>Lead <span class="citation-group"><sup class="citation-ref">[<a href="#ref-1">1</a>]</sup></span> text.</p><p>Second paragraph.</p>';
 
   assert.equal(extractLocalPreviewHtml(html), '<p>Lead text.</p>');
+});
+
+test('Wikipedia title variants share one deadline and stop trying after it expires', async t => {
+  const controller = new AbortController();
+  const timeout = t.mock.method(AbortSignal, 'timeout', (_delay: number) => controller.signal);
+  let attempts = 0;
+  const fetchMock = t.mock.method(globalThis, 'fetch', async (..._args: Parameters<typeof fetch>) => {
+    attempts += 1;
+    if (attempts === 2) controller.abort();
+    return Response.json({ error: { code: 'missingtitle' } });
+  });
+
+  assert.equal(await fetchWikipediaPreviewForSlug('example-search-term'), null);
+  assert.equal(timeout.mock.callCount(), 1);
+  assert.deepEqual(timeout.mock.calls[0]?.arguments, [4000]);
+  assert.equal(fetchMock.mock.callCount(), 2);
+  for (const call of fetchMock.mock.calls) {
+    assert.equal(call.arguments[1]?.signal, controller.signal);
+  }
 });

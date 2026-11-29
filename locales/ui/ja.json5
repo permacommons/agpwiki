@@ -25,6 +25,18 @@
     placeholder: 'タイトルを検索...',
     title: '検索',
   },
+  notFound: {
+    address: 'リクエストされたアドレス',
+    deleted: 'このページは{{date}}に削除されました。',
+    draftMessage: 'このトピックの下書きがあります。',
+    viewDraft: '下書きを読む',
+    revisionMessage: 'この版は存在しません。',
+    currentPage: '現在のページを見る',
+    viewHistory: 'ページの履歴を見る',
+    otherMessage: 'このアドレスにページは見つかりませんでした。',
+    searchLabel: 'Agpedia内を検索',
+    similar: '名前が似ているページ',
+  },
   redLink: {
     hover: {
       signedOut: 'このトピックに関する記事はまだありません。{{link}}',

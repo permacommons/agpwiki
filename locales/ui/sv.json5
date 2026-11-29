@@ -25,6 +25,18 @@
     placeholder: 'Sök titlar...',
     title: 'Sök',
   },
+  notFound: {
+    address: 'Begärd adress',
+    deleted: 'Den här sidan togs bort den {{date}}.',
+    draftMessage: 'Det finns ett utkast om det här ämnet.',
+    viewDraft: 'Läs utkastet',
+    revisionMessage: 'Den här versionen av sidan finns inte.',
+    currentPage: 'Visa den aktuella sidan',
+    viewHistory: 'Visa sidans historik',
+    otherMessage: 'Vi hittade ingen sida på den här adressen.',
+    searchLabel: 'Sök i Agpedia',
+    similar: 'Sidor med liknande namn',
+  },
   redLink: {
     hover: {
       signedOut: 'Vi har ännu ingen artikel om det här ämnet. {{link}}',

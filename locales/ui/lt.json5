@@ -25,6 +25,18 @@
     placeholder: 'Ieškoti pavadinimų...',
     title: 'Paieška',
   },
+  notFound: {
+    address: 'Prašytas adresas',
+    deleted: 'Šis puslapis ištrintas {{date}}.',
+    draftMessage: 'Yra juodraštis šia tema.',
+    viewDraft: 'Skaityti juodraštį',
+    revisionMessage: 'Šios puslapio versijos nėra.',
+    currentPage: 'Peržiūrėti dabartinį puslapį',
+    viewHistory: 'Peržiūrėti puslapio istoriją',
+    otherMessage: 'Šiuo adresu puslapio neradome.',
+    searchLabel: 'Ieškoti Agpedijoje',
+    similar: 'Panašiai pavadinti puslapiai',
+  },
   redLink: {
     hover: {
       signedOut: 'Dar neturime straipsnio šia tema. {{link}}',

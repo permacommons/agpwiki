@@ -74,6 +74,7 @@ import {
 import { readWikiPage } from '../services/wiki-page-service.js';
 import { prependAccountBanner } from './lib/account-banner.js';
 import { fetchUserMap, fetchUserNames } from './lib/history.js';
+import { renderNotFound } from './lib/not-found.js';
 import { HOW_TO_EDIT_PATH } from './lib/operator-edit-link.js';
 import { formatCheckStatus, formatCheckType } from './lib/page-checks.js';
 import { renderProposalList } from './lib/proposal-list.js';
@@ -1180,7 +1181,7 @@ export const registerToolRoutes = (app: Express) => {
         })
       : null;
     if (!page) {
-      res.status(404).type('text').send(req.t('page.notFound'));
+      renderNotFound(req, res);
       return;
     }
     const session = await resolveSessionUser(req);

@@ -25,6 +25,18 @@
     placeholder: 'Išči naslove...',
     title: 'Iskanje',
   },
+  notFound: {
+    address: 'Zahtevani naslov',
+    deleted: 'Ta stran je bila izbrisana {{date}}.',
+    draftMessage: 'O tej temi obstaja osnutek.',
+    viewDraft: 'Preberi osnutek',
+    revisionMessage: 'Ta različica strani ne obstaja.',
+    currentPage: 'Poglej trenutno stran',
+    viewHistory: 'Poglej zgodovino strani',
+    otherMessage: 'Na tem naslovu nismo našli strani.',
+    searchLabel: 'Išči po Agpediji',
+    similar: 'Strani s podobnimi imeni',
+  },
   redLink: {
     hover: {
       signedOut: 'O tej temi še nimamo članka. {{link}}',

@@ -25,6 +25,18 @@
     placeholder: 'بحث في العناوين...',
     title: 'بحث',
   },
+  notFound: {
+    address: 'العنوان المطلوب',
+    deleted: 'حُذفت هذه الصفحة في {{date}}.',
+    draftMessage: 'هناك مسودة عن هذا الموضوع.',
+    viewDraft: 'اقرأ المسودة',
+    revisionMessage: 'هذه النسخة من الصفحة غير موجودة.',
+    currentPage: 'اعرض الصفحة الحالية',
+    viewHistory: 'اعرض تاريخ الصفحة',
+    otherMessage: 'لم نجد صفحة على هذا العنوان.',
+    searchLabel: 'ابحث في أغبيديا',
+    similar: 'صفحات بأسماء مشابهة',
+  },
   redLink: {
     hover: {
       signedOut: 'ليس لدينا مقال عن هذا الموضوع بعد. {{link}}',

@@ -23,6 +23,7 @@ import {
 import { prependAccountBanner } from './lib/account-banner.js';
 import { slugPath } from './lib/canonical.js';
 import { fetchUserMap } from './lib/history.js';
+import { renderNotFound } from './lib/not-found.js';
 
 const { mlString } = dal;
 
@@ -115,7 +116,7 @@ const handleError = (req: Request, res: Response, slug: string, error: unknown) 
     return;
   }
   if (error instanceof NotFoundError) {
-    res.status(404).type('text').send(req.t('page.notFound'));
+    renderNotFound(req, res);
     return;
   }
   if (error instanceof ForbiddenError) {

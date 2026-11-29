@@ -291,7 +291,7 @@ export const buildLocalWikiPreview = async (
   return preview;
 };
 
-const fetchWikipediaVariant = async (title: string): Promise<WikipediaFetchResult> => {
+const fetchWikipediaVariant = async (title: string, signal: AbortSignal): Promise<WikipediaFetchResult> => {
   const params = new URLSearchParams({
     action: 'parse',
     page: title,
@@ -301,12 +301,9 @@ const fetchWikipediaVariant = async (title: string): Promise<WikipediaFetchResul
     format: 'json',
   });
 
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), WIKIPEDIA_TIMEOUT_MS);
-
   try {
     const response = await fetch(`${WIKIPEDIA_API_URL}?${params.toString()}`, {
-      signal: controller.signal,
+      signal,
       headers: {
         'User-Agent': WIKIPEDIA_USER_AGENT,
       },
@@ -335,8 +332,6 @@ const fetchWikipediaVariant = async (title: string): Promise<WikipediaFetchResul
     };
   } catch {
     return { kind: 'error' };
-  } finally {
-    clearTimeout(timeout);
   }
 };
 
@@ -359,10 +354,15 @@ export const fetchWikipediaPreviewForSlug = async (
   }
 
   const request = (async () => {
+    const signal = AbortSignal.timeout(WIKIPEDIA_TIMEOUT_MS);
     let sawError = false;
 
     for (const title of buildWikipediaTitleVariants(normalizedSlug)) {
-      const result = await fetchWikipediaVariant(title);
+      const result = await fetchWikipediaVariant(title, signal);
+      if (signal.aborted) {
+        sawError = true;
+        break;
+      }
       if (result.kind === 'hit') {
         wikipediaCache.set(normalizedSlug, result.value, WIKIPEDIA_CACHE_TTL_MS);
         return result.value;

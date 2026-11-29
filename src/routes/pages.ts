@@ -31,7 +31,6 @@ import {
   WIKI_LINK_PREVIEW_TOKEN_HEADER,
 } from '../lib/wiki-link-preview.js';
 import {
-  createWikiLinkPreviewToken,
   verifyWikiLinkPreviewToken,
 } from '../lib/wiki-link-preview-token.js';
 import { extractCandidateWikiLinkSlugs } from '../lib/wiki-links.js';
@@ -115,6 +114,7 @@ import {
   renderMarkdownPreviewHtml,
   renderMarkdownPreviewPanel,
 } from './lib/markdown-preview.js';
+import { hasInvalidRevisionQuery, renderNotFound } from './lib/not-found.js';
 import { howToEditPath, renderOperatorEditRelatedLink } from './lib/operator-edit-link.js';
 import {
   formatCheckStatus,
@@ -141,6 +141,7 @@ import {
   renderProposalStatusForm,
 } from './lib/proposal-status.js';
 import { resolveOperatorEditValidationMessage } from './lib/validation-messages.js';
+import { buildWikiLinkPreviewConfig } from './lib/wiki-link-preview.js';
 import { REVERT_PATH, registerRevertRoutes } from './revert.js';
 
 const { mlString } = dal;
@@ -235,15 +236,6 @@ const renderEmptyProfilePage = async (req: Request, res: Response, owner: Profil
     sidebarRight: true,
   });
 };
-
-const buildRedLinkIntroHtml = (req: Request, signedIn: boolean) =>
-  signedIn
-    ? req.t('redLink.hover.signedIn', {
-        link: `<a href="/meta/help">${escapeHtml(req.t('redLink.hover.signedInCta'))}</a>`,
-      })
-    : req.t('redLink.hover.signedOut', {
-        link: `<a href="/tool/signup">${escapeHtml(req.t('redLink.hover.signedOutCta'))}</a>`,
-      });
 
 const renderOperatorEditPreviewHtml = async ({
   dalInstance,
@@ -565,7 +557,7 @@ export const registerPageRoutes = (app: Express) => {
       await initializePostgreSQL();
       const page = await findCurrentPageById(id.toLowerCase());
       if (!page) {
-        res.status(404).type('text').send(req.t('page.notFound'));
+        renderNotFound(req, res);
         return;
       }
       res.redirect(302, `${slugPath(page.slug)}${queryStringOf(req.originalUrl)}`);
@@ -645,7 +637,7 @@ export const registerPageRoutes = (app: Express) => {
     const langParam = typeof req.query.lang === 'string' ? req.query.lang : undefined;
     const langOverride = normalizeOverrideLang(langParam);
     if (isBlockedSlug(slug)) {
-      res.status(404).type('text').send(req.t('page.notFound'));
+      renderNotFound(req, res);
       return;
     }
 
@@ -658,7 +650,7 @@ export const registerPageRoutes = (app: Express) => {
           return await readWikiPage(await initializePostgreSQL(), slug);
         } catch (error) {
           if (error instanceof NotFoundError) {
-            res.status(404).type('text').send(req.t('page.notFound'));
+            renderNotFound(req, res);
             return null;
           }
           throw error;
@@ -776,7 +768,7 @@ export const registerPageRoutes = (app: Express) => {
     const langOverride = normalizeOverrideLang(langParam);
 
     if (isBlockedSlug(slug)) {
-      res.status(404).type('text').send(req.t('page.notFound'));
+      renderNotFound(req, res);
       return;
     }
 
@@ -788,7 +780,7 @@ export const registerPageRoutes = (app: Express) => {
           return await readWikiPage(await initializePostgreSQL(), slug);
         } catch (error) {
           if (error instanceof NotFoundError) {
-            res.status(404).type('text').send(req.t('page.notFound'));
+            renderNotFound(req, res);
             return null;
           }
           throw error;
@@ -800,7 +792,10 @@ export const registerPageRoutes = (app: Express) => {
       const checksResult = await listPageChecks(dalInstance, slug);
       const check = checksResult.checks.find(entry => entry.id === checkId);
       if (!check) {
-        res.status(404).type('text').send(req.t('page.notFound'));
+        renderNotFound(req, res, {
+          kind: 'other',
+          section: { path: `${slugPath(page.slug)}/checks`, label: 'checks.title' },
+        });
         return;
       }
       const revisionsResult = await listPageCheckRevisions(dalInstance, checkId);
@@ -809,13 +804,15 @@ export const registerPageRoutes = (app: Express) => {
         .map(rev => rev.revUser)
         .filter((id): id is string => Boolean(id));
       const userMap = await fetchUserMap(dalInstance, userIds);
+      const missingRevision = () => renderNotFound(req, res, { kind: 'revision', currentPath: `${slugPath(page.slug)}/checks/${encodeURIComponent(check.id)}` });
+      if (hasInvalidRevisionQuery(req)) return missingRevision();
       const selectedRevision = revIdParam
         ? await (async () => {
             try {
               return (await readPageCheckRevision(dalInstance, checkId, revIdParam)).revision;
             } catch (error) {
               if (error instanceof NotFoundError) {
-                res.status(404).type('text').send(req.t('page.revisionNotFound'));
+                missingRevision();
                 return null;
               }
               throw error;
@@ -1025,9 +1022,8 @@ export const registerPageRoutes = (app: Express) => {
             labels: diffLabels,
           });
         } catch (error) {
-          if (!(error instanceof NotFoundError)) {
-            throw error;
-          }
+          if (error instanceof NotFoundError) return missingRevision();
+          throw error;
         }
       }
 
@@ -1057,7 +1053,7 @@ export const registerPageRoutes = (app: Express) => {
   app.get(/^\/(.+)\/operator-edit$/, async (req, res) => {
     const slug = req.params[0];
     if (isBlockedSlug(slug)) {
-      res.status(404).type('text').send(req.t('page.notFound'));
+      renderNotFound(req, res);
       return;
     }
 
@@ -1132,7 +1128,7 @@ export const registerPageRoutes = (app: Express) => {
       });
     } catch (error) {
       if (error instanceof NotFoundError) {
-        res.status(404).type('text').send(req.t('page.notFound'));
+        renderNotFound(req, res);
         return;
       }
       console.error('Failed to render operator edit page:', error);
@@ -1143,7 +1139,7 @@ export const registerPageRoutes = (app: Express) => {
   app.post(/^\/(.+)\/operator-edit$/, async (req, res) => {
     const slug = req.params[0];
     if (isBlockedSlug(slug)) {
-      res.status(404).type('text').send(req.t('page.notFound'));
+      renderNotFound(req, res);
       return;
     }
 
@@ -1257,7 +1253,7 @@ export const registerPageRoutes = (app: Express) => {
     } catch (caught) {
       const error = isRevisionConflictError(caught) ? toRevisionConflictError(caught) : caught;
       if (error instanceof NotFoundError) {
-        res.status(404).type('text').send(req.t('page.notFound'));
+        renderNotFound(req, res);
         return;
       }
       if (error instanceof ForbiddenError) {
@@ -1318,7 +1314,7 @@ export const registerPageRoutes = (app: Express) => {
   app.post(/^\/(.+)\/proposal-links$/, async (req, res) => {
     const slug = req.params[0];
     if (isBlockedSlug(slug) || !isSignoffPageSlug(slug)) {
-      res.status(404).type('text').send(req.t('page.notFound'));
+      renderNotFound(req, res);
       return;
     }
     const session = await resolveSessionUser(req);
@@ -1347,7 +1343,7 @@ export const registerPageRoutes = (app: Express) => {
       res.redirect(303, pageViewPath(slug));
     } catch (error) {
       if (error instanceof NotFoundError) {
-        res.status(404).type('text').send(req.t('page.notFound'));
+        renderNotFound(req, res);
         return;
       }
       if (error instanceof ForbiddenError) {
@@ -1366,7 +1362,7 @@ export const registerPageRoutes = (app: Express) => {
   app.post(/^\/(.+)\/publish-draft$/, async (req, res) => {
     const slug = req.params[0];
     if (!isDraftSlug(slug)) {
-      res.status(404).type('text').send(req.t('page.notFound'));
+      renderNotFound(req, res);
       return;
     }
     const session = await resolveSessionUser(req);
@@ -1384,7 +1380,7 @@ export const registerPageRoutes = (app: Express) => {
       res.redirect(303, pageViewPath(published.slug));
     } catch (error) {
       if (error instanceof NotFoundError) {
-        res.status(404).type('text').send(req.t('page.notFound'));
+        renderNotFound(req, res);
         return;
       }
       if (error instanceof ForbiddenError) {
@@ -1408,7 +1404,7 @@ export const registerPageRoutes = (app: Express) => {
   app.post(/^\/(.+)\/proposal-status$/, async (req, res) => {
     const slug = req.params[0];
     if (isBlockedSlug(slug) || !isSignoffPageSlug(slug)) {
-      res.status(404).type('text').send(req.t('page.notFound'));
+      renderNotFound(req, res);
       return;
     }
     const session = await resolveSessionUser(req);
@@ -1441,7 +1437,7 @@ export const registerPageRoutes = (app: Express) => {
       res.redirect(303, pageViewPath(slug));
     } catch (error) {
       if (error instanceof NotFoundError) {
-        res.status(404).type('text').send(req.t('page.notFound'));
+        renderNotFound(req, res);
         return;
       }
       if (error instanceof ForbiddenError) {
@@ -1460,7 +1456,7 @@ export const registerPageRoutes = (app: Express) => {
   app.post(/^\/(.+)\/position-reply$/, async (req, res) => {
     const slug = req.params[0];
     if (isBlockedSlug(slug) || !isSignoffPageSlug(slug)) {
-      res.status(404).type('text').send(req.t('page.notFound'));
+      renderNotFound(req, res);
       return;
     }
     const session = await resolveSessionUser(req);
@@ -1484,7 +1480,7 @@ export const registerPageRoutes = (app: Express) => {
       res.redirect(303, `${discussionPath({ kind: 'page', slug })}#${commentAnchor(reply.commentId)}`);
     } catch (error) {
       if (error instanceof NotFoundError) {
-        res.status(404).type('text').send(req.t('page.notFound'));
+        renderNotFound(req, res);
         return;
       }
       if (error instanceof ForbiddenError) {
@@ -1503,7 +1499,7 @@ export const registerPageRoutes = (app: Express) => {
   app.post(/^\/(.+)\/sign-off$/, async (req, res) => {
     const slug = req.params[0];
     if (isBlockedSlug(slug) || !isSignoffPageSlug(slug)) {
-      res.status(404).type('text').send(req.t('page.notFound'));
+      renderNotFound(req, res);
       return;
     }
 
@@ -1528,7 +1524,7 @@ export const registerPageRoutes = (app: Express) => {
       res.redirect(303, `${pageViewPath(slug)}#page-signoffs-title`);
     } catch (error) {
       if (error instanceof NotFoundError) {
-        res.status(404).type('text').send(req.t('page.notFound'));
+        renderNotFound(req, res);
         return;
       }
       if (error instanceof ForbiddenError) {
@@ -1553,13 +1549,12 @@ export const registerPageRoutes = (app: Express) => {
     const langParam = typeof req.query.lang === 'string' ? req.query.lang : undefined;
     const langOverride = normalizeOverrideLang(langParam);
 
-    if (isBlockedSlug(slug)) {
-      res.status(404).type('text').send(req.t('page.notFound'));
+    if (isBlockedSlug(toAddressForm(slug)) || slug.includes('\0')) {
+      renderNotFound(req, res);
       return;
     }
 
     try {
-      await initializePostgreSQL();
       const dalInstance = await initializePostgreSQL();
       // Route handles response mapping; service handles not-found/validation behavior.
       const pageResult = await (async () => {
@@ -1583,7 +1578,7 @@ export const registerPageRoutes = (app: Express) => {
               await renderEmptyProfilePage(req, res, owner);
               return null;
             }
-            res.status(404).type('text').send(req.t('page.notFound'));
+            await renderNotFound(req, res, { kind: 'article', slug, dal: dalInstance });
             return null;
           }
           throw error;
@@ -1611,6 +1606,8 @@ export const registerPageRoutes = (app: Express) => {
         : null;
 
       const revisions = revisionsResult.revisions;
+      const missingRevision = () => renderNotFound(req, res, { kind: 'revision', currentPath: slugPath(page.slug) });
+      if (hasInvalidRevisionQuery(req)) return missingRevision();
       const selectedRevId = revIdParam ?? (diffFrom && diffTo ? diffTo : undefined);
       const selectedRevision = selectedRevId
         ? await (async () => {
@@ -1618,7 +1615,7 @@ export const registerPageRoutes = (app: Express) => {
               return (await readWikiPageRevision(dalInstance, slug, selectedRevId)).revision;
             } catch (error) {
               if (error instanceof NotFoundError) {
-                res.status(404).type('text').send(req.t('page.revisionNotFound'));
+                missingRevision();
                 return null;
               }
               throw error;
@@ -1753,9 +1750,8 @@ export const registerPageRoutes = (app: Express) => {
             labels: diffLabels,
           });
         } catch (error) {
-          if (!(error instanceof NotFoundError)) {
-            throw error;
-          }
+          if (error instanceof NotFoundError) return missingRevision();
+          throw error;
         }
       }
 
@@ -2080,20 +2076,7 @@ export const registerPageRoutes = (app: Express) => {
         topHtml: prependAccountBanner(res, topHtml),
         sidebarHtml,
         sidebarRight: Boolean(profile),
-        wikiLinkPreviewConfig: {
-          endpoint: WIKI_LINK_PREVIEW_ENDPOINT,
-          introHtml: buildRedLinkIntroHtml(req, signedIn),
-          missingLoading: req.t('redLink.hover.loading'),
-          token: createWikiLinkPreviewToken({
-            pagePath: req.path,
-            locale: res.locals.locale,
-          }),
-          wikipediaAttributionHtml: req.t('redLink.hover.wikipediaAttribution', {
-            license: '<a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noreferrer noopener">CC-BY-SA 4.0</a>',
-          }),
-          wikipediaHeading: req.t('redLink.hover.wikipediaHeading'),
-          wikipediaLinkLabel: req.t('redLink.hover.wikipediaLinkLabel'),
-        },
+        wikiLinkPreviewConfig: buildWikiLinkPreviewConfig(req, res.locals.locale, signedIn),
       });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);

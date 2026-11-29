@@ -25,6 +25,18 @@
     placeholder: '제목 검색...',
     title: '검색',
   },
+  notFound: {
+    address: '요청한 주소',
+    deleted: '이 문서는 {{date}}에 삭제되었습니다.',
+    draftMessage: '이 주제에 대한 초안이 있습니다.',
+    viewDraft: '초안 읽기',
+    revisionMessage: '이 문서의 해당 판이 존재하지 않습니다.',
+    currentPage: '현재 문서 보기',
+    viewHistory: '문서 역사 보기',
+    otherMessage: '이 주소에서 문서를 찾을 수 없습니다.',
+    searchLabel: 'Agpedia 검색',
+    similar: '이름이 비슷한 문서',
+  },
   redLink: {
     hover: {
       signedOut: '이 주제에 대한 문서가 아직 없습니다. {{link}}',

@@ -25,6 +25,18 @@
     placeholder: 'Címek keresése...',
     title: 'Keresés',
   },
+  notFound: {
+    address: 'Kért cím',
+    deleted: 'Az oldal törlésének dátuma: {{date}}.',
+    draftMessage: 'Erről a témáról készült egy vázlat.',
+    viewDraft: 'Vázlat olvasása',
+    revisionMessage: 'Az oldalnak ez a változata nem létezik.',
+    currentPage: 'Az aktuális oldal megtekintése',
+    viewHistory: 'Az oldal laptörténete',
+    otherMessage: 'Ezen a címen nem találtunk oldalt.',
+    searchLabel: 'Keresés az Agpedián',
+    similar: 'Hasonló nevű oldalak',
+  },
   redLink: {
     hover: {
       signedOut: 'Még nincs cikkünk erről a témáról. {{link}}',

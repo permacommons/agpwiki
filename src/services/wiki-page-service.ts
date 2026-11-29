@@ -41,6 +41,7 @@ import {
   readProposalStatus,
 } from '../lib/proposal-status.js';
 import { isBlockedSlug, toAddressForm } from '../lib/slug.js';
+import { escapeLike } from '../lib/sql-like.js';
 import Citation from '../models/citation.js';
 import type { PageAliasInstance } from '../models/manifests/page-alias.js';
 import type { WikiPageInstance } from '../models/manifests/wiki-page.js';
@@ -985,9 +986,9 @@ export async function searchWikiPages(
 ): Promise<WikiPageSearchItem[]> {
   ensureNonEmptyString(query, 'query');
   const normalizedLimit = Math.min(Math.max(limit ?? 20, 1), 100);
-  // Search is intentionally simple: a substring of the address or of the
-  // title in any language. Drafts are not promoted and profiles
-  // are not content, so neither matches.
+  // Match address segments even when the query spells their separators as spaces.
+  // Drafts and profiles stay out of search results.
+  const pattern = `%${escapeLike(query)}%`;
   const result = await dalInstance.query(
     `SELECT slug, title, canonical_language
      FROM ${WikiPage.tableName}
@@ -1000,11 +1001,12 @@ export async function searchWikiPages(
        )
        AND (
          slug ILIKE $1
+         OR regexp_replace(slug, '[-/]+', ' ', 'g') ILIKE $4
          OR EXISTS (SELECT 1 FROM jsonb_each_text(COALESCE(title, '{}'::jsonb)) t WHERE t.value ILIKE $1)
        )
      ORDER BY slug
      LIMIT $3`,
-    [`%${query}%`, scope, normalizedLimit]
+    [pattern, scope, normalizedLimit, query.includes(' ') ? pattern : null]
   );
 
   const needle = query.toLowerCase();

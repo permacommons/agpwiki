@@ -6,6 +6,7 @@ import { escapeHtml, prepareTitle } from '../render.js';
 import { queryCitations } from '../services/citation-service.js';
 import { searchWikiPages } from '../services/wiki-page-service.js';
 import { prependAccountBanner } from './lib/account-banner.js';
+import { slugPath } from './lib/canonical.js';
 
 export const registerSearchRoutes = (app: Express) => {
   app.get('/search', async (req, res) => {
@@ -23,7 +24,7 @@ export const registerSearchRoutes = (app: Express) => {
 
     const resultsHtml = results
       .map(
-        item => `<li><a href="/${escapeHtml(item.slug)}">${escapeHtml(item.title)}</a></li>`
+        item => `<li><a href="${escapeHtml(slugPath(item.slug))}">${escapeHtml(item.title)}</a></li>`
       )
       .join('');
 

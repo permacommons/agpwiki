@@ -12,6 +12,7 @@ import {
   openSiteNotification,
 } from '../services/site-notification-service.js';
 import { prependAccountBanner } from './lib/account-banner.js';
+import { renderNotFound } from './lib/not-found.js';
 import {
   NOTIFICATIONS_PANEL_LIMIT,
   NOTIFICATIONS_PANEL_PATH,
@@ -84,7 +85,7 @@ export const registerNotificationRoutes = (app: Express) => {
       res.redirect(303, safeReturnPath(url));
     } catch (error) {
       if (error instanceof NotFoundError) {
-        res.status(404).type('text').send(req.t('page.notFound'));
+        renderNotFound(req, res);
         return;
       }
       console.error('Failed to open notification:', error);

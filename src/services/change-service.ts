@@ -1,5 +1,6 @@
 import type { DataAccessLayer } from 'rev-dal/lib/data-access-layer';
 import { type ChangeCursor, cursorTimeSql, encodeChangeCursor } from '../lib/change-cursor.js';
+import { escapeLike } from '../lib/sql-like.js';
 import Citation from '../models/citation.js';
 import CitationClaim from '../models/citation-claim.js';
 import Media from '../models/media.js';
@@ -45,8 +46,6 @@ export interface ChangesSinceOptions {
   prefix?: string | null;
   kinds?: readonly ChangeKind[] | null;
 }
-
-const escapeLike = (value: string) => value.replace(/[\\%_]/g, match => `\\${match}`);
 
 // The same previous revision the Recent changes queries find with LEAD(),
 // looked up only for the rows returned instead of over the whole table.

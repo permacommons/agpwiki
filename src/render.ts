@@ -526,6 +526,11 @@ Handlebars.registerPartial(
   fs.readFileSync(path.resolve(process.cwd(), 'views/partials/footer.hbs'), 'utf8')
 );
 
+Handlebars.registerPartial(
+  'not-found',
+  fs.readFileSync(path.resolve(process.cwd(), 'views/partials/not-found.hbs'), 'utf8')
+);
+
 Handlebars.registerHelper('eq', (a: unknown, b: unknown) => a === b);
 Handlebars.registerHelper('urlencode', (value: unknown) =>
   encodeURIComponent(typeof value === 'string' ? value : '')

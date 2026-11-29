@@ -27,7 +27,9 @@
   >
     {{> header}}
     {{{topHtml}}}
-    {{#if homeHtml}}
+    {{#if notFound}}
+    {{> not-found}}
+    {{else if homeHtml}}
     <main class="home">
       <h1 class="visually-hidden">{{title}}</h1>
       {{{homeHtml}}}

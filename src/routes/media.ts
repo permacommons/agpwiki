@@ -35,6 +35,7 @@ import {
 } from './lib/content-language.js';
 import { getDiffLabels, renderEntityDiff } from './lib/diff.js';
 import { fetchUserNames, renderRevisionHistory } from './lib/history.js';
+import { hasInvalidRevisionQuery, renderNotFound } from './lib/not-found.js';
 
 const { mlString } = dal;
 
@@ -61,7 +62,7 @@ export const registerMediaRoutes = (app: Express) => {
       slug = '';
     }
     if (!slug || !MEDIA_SLUG_REGEX.test(slug)) {
-      res.status(404).type('text').send(req.t('page.notFound'));
+      renderNotFound(req, res);
       return;
     }
 
@@ -99,7 +100,7 @@ export const registerMediaRoutes = (app: Express) => {
       res.sendFile(stored.path);
     } catch (err) {
       if (err instanceof NotFoundError) {
-        res.status(404).type('text').send(req.t('page.notFound'));
+        renderNotFound(req, res);
         return;
       }
       if (err instanceof McpToolError) {
@@ -129,7 +130,7 @@ export const registerMediaRoutes = (app: Express) => {
     const langOverride = normalizeOverrideLang(langParam);
 
     if (!slug) {
-      res.status(404).type('text').send(req.t('page.notFound'));
+      renderNotFound(req, res);
       return;
     }
 
@@ -141,7 +142,7 @@ export const registerMediaRoutes = (app: Express) => {
           return { revisionsResult };
         } catch (error) {
           if (error instanceof NotFoundError) {
-            res.status(404).type('text').send(req.t('page.notFound'));
+            renderNotFound(req, res);
             return null;
           }
           throw error;
@@ -155,13 +156,15 @@ export const registerMediaRoutes = (app: Express) => {
         .filter((id): id is string => Boolean(id));
       const { userMap, usernames } = await fetchUserNames(dalInstance, userIds);
 
+      const missingRevision = () => renderNotFound(req, res, { kind: 'revision', currentPath: `/media/${encodeURIComponent(slug)}` });
+      if (hasInvalidRevisionQuery(req)) return missingRevision();
       const selectedRevision = revIdParam
         ? await (async () => {
             try {
               return (await readMediaRevision(dalInstance, slug, revIdParam)).revision;
             } catch (error) {
               if (error instanceof NotFoundError) {
-                res.status(404).type('text').send(req.t('page.revisionNotFound'));
+                missingRevision();
                 return null;
               }
               throw error;
@@ -317,7 +320,8 @@ export const registerMediaRoutes = (app: Express) => {
             labels: diffLabels,
           });
         } catch (error) {
-          if (!(error instanceof NotFoundError)) throw error;
+          if (error instanceof NotFoundError) return missingRevision();
+          throw error;
         }
       }
 

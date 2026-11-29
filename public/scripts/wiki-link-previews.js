@@ -1,7 +1,8 @@
 (function () {
   const SHOW_DELAY_MS = 500;
   const targets = Array.from(document.querySelectorAll('a[data-wiki-link="true"]'));
-  if (!targets.length) return;
+  const inline = document.querySelector('[data-inline-wiki-preview]');
+  if (!targets.length && !inline) return;
 
   const {
     wikiLinkPreviewEndpoint,
@@ -15,20 +16,8 @@
 
   if (!wikiLinkPreviewEndpoint || !wikiLinkPreviewToken) return;
 
-  const card = document.createElement('div');
-  card.className = 'wiki-link-preview-popover';
-  card.setAttribute('role', 'tooltip');
-  card.setAttribute('aria-hidden', 'true');
-  card.hidden = true;
-  document.body.appendChild(card);
-
   const cache = new Map();
   const inflight = new Map();
-  let activeTarget = null;
-  let pendingTarget = null;
-  let hideTimer = 0;
-  let showTimer = 0;
-  let activationToken = 0;
 
   const escapeHtml = (value) =>
     value
@@ -38,6 +27,78 @@
       .replace(/"/g, '&quot;')
       .replace(/'/g, '&#39;');
 
+  const buildWikipediaHtml = (preview) => {
+    const wikipedia = preview?.kind === 'missing' ? preview.wikipedia : null;
+    if (!wikipedia?.html || !wikipedia.url) return '';
+
+    return `<div class="wiki-link-preview-popover__extract" lang="en">${wikipedia.html}</div>
+      ${
+        wikiLinkPreviewWikipediaLinkLabel
+          ? `<p class="wiki-link-preview-popover__more"><a href="${escapeHtml(wikipedia.url)}" target="_blank" rel="noreferrer noopener">${escapeHtml(wikiLinkPreviewWikipediaLinkLabel)}</a></p>`
+          : ''
+      }
+      ${
+        wikiLinkPreviewWikipediaAttributionHtml
+          ? `<p class="wiki-link-preview-popover__attribution">${wikiLinkPreviewWikipediaAttributionHtml}</p>`
+          : ''
+      }`;
+  };
+
+  const loadPreview = async (slug) => {
+    if (cache.has(slug)) return cache.get(slug);
+    if (inflight.has(slug)) return inflight.get(slug);
+
+    const request = fetch(`${wikiLinkPreviewEndpoint}?slug=${encodeURIComponent(slug)}`, {
+      headers: {
+        Accept: 'application/json',
+        'X-Wiki-Link-Preview-Token': wikiLinkPreviewToken,
+        'X-Wiki-Link-Preview-Page-Path': window.location.pathname,
+      },
+      credentials: 'same-origin',
+    })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((payload) => {
+        const preview = payload && payload.kind ? payload : null;
+        cache.set(slug, preview);
+        return preview;
+      })
+      .catch(() => {
+        cache.set(slug, null);
+        return null;
+      })
+      .finally(() => {
+        inflight.delete(slug);
+      });
+
+    inflight.set(slug, request);
+    return request;
+  };
+
+  if (inline) {
+    const body = inline.querySelector('[data-inline-wiki-preview-body]');
+    loadPreview(inline.dataset.inlineWikiPreview).then((preview) => {
+      const html = buildWikipediaHtml(preview);
+      if (!body || !html) return;
+      body.innerHTML = html;
+      inline.hidden = false;
+    });
+  }
+
+  if (!targets.length) return;
+
+  const card = document.createElement('div');
+  card.className = 'wiki-link-preview-popover';
+  card.setAttribute('role', 'tooltip');
+  card.setAttribute('aria-hidden', 'true');
+  card.hidden = true;
+  document.body.appendChild(card);
+
+  let activeTarget = null;
+  let pendingTarget = null;
+  let hideTimer = 0;
+  let showTimer = 0;
+  let activationToken = 0;
+
   const buildBodyHtml = (preview, loadingText) => {
     if (preview && preview.kind === 'local' && preview.local) {
       return `<section class="wiki-link-preview-popover__local">
@@ -46,43 +107,20 @@
       </section>`;
     }
 
-    const parts = [];
-
-    if (wikiLinkPreviewIntroHtml) {
-      parts.push(`<p class="wiki-link-preview-popover__intro">${wikiLinkPreviewIntroHtml}</p>`);
-    }
-
+    const intro = wikiLinkPreviewIntroHtml
+      ? `<p class="wiki-link-preview-popover__intro">${wikiLinkPreviewIntroHtml}</p>`
+      : '';
     if (loadingText) {
-      parts.push(`<p class="wiki-link-preview-popover__loading">${escapeHtml(loadingText)}</p>`);
-      return parts.join('');
+      return `${intro}<p class="wiki-link-preview-popover__loading">${escapeHtml(loadingText)}</p>`;
     }
 
-    if (!preview || preview.kind !== 'missing' || !preview.wikipedia || !preview.wikipedia.html || !preview.wikipedia.url) {
-      return parts.join('');
-    }
+    const wikipedia = buildWikipediaHtml(preview);
+    if (!wikipedia) return intro;
 
-    parts.push(
-      `<section class="wiki-link-preview-popover__wikipedia">
-        ${
-          wikiLinkPreviewWikipediaHeading
-            ? `<div class="wiki-link-preview-popover__label">${escapeHtml(wikiLinkPreviewWikipediaHeading)}</div>`
-            : ''
-        }
-        <div class="wiki-link-preview-popover__extract">${preview.wikipedia.html}</div>
-        ${
-          wikiLinkPreviewWikipediaLinkLabel
-            ? `<p class="wiki-link-preview-popover__more"><a href="${encodeURI(preview.wikipedia.url)}" target="_blank" rel="noreferrer noopener">${escapeHtml(wikiLinkPreviewWikipediaLinkLabel)}</a></p>`
-            : ''
-        }
-        ${
-          wikiLinkPreviewWikipediaAttributionHtml
-            ? `<p class="wiki-link-preview-popover__attribution">${wikiLinkPreviewWikipediaAttributionHtml}</p>`
-            : ''
-        }
-      </section>`
-    );
-
-    return parts.join('');
+    const heading = wikiLinkPreviewWikipediaHeading
+      ? `<div class="wiki-link-preview-popover__label">${escapeHtml(wikiLinkPreviewWikipediaHeading)}</div>`
+      : '';
+    return `${intro}<section class="wiki-link-preview-popover__wikipedia">${heading}${wikipedia}</section>`;
   };
 
   const positionCard = (target) => {
@@ -139,36 +177,6 @@
         hideCard();
       }
     }, 120);
-  };
-
-  const loadPreview = async (slug) => {
-    if (cache.has(slug)) return cache.get(slug);
-    if (inflight.has(slug)) return inflight.get(slug);
-
-    const request = fetch(`${wikiLinkPreviewEndpoint}?slug=${encodeURIComponent(slug)}`, {
-      headers: {
-        Accept: 'application/json',
-        'X-Wiki-Link-Preview-Token': wikiLinkPreviewToken,
-        'X-Wiki-Link-Preview-Page-Path': window.location.pathname,
-      },
-      credentials: 'same-origin',
-    })
-      .then((response) => (response.ok ? response.json() : null))
-      .then((payload) => {
-        const preview = payload && payload.kind ? payload : null;
-        cache.set(slug, preview);
-        return preview;
-      })
-      .catch(() => {
-        cache.set(slug, null);
-        return null;
-      })
-      .finally(() => {
-        inflight.delete(slug);
-      });
-
-    inflight.set(slug, request);
-    return request;
   };
 
   const activateTarget = async (target) => {

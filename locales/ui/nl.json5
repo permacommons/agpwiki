@@ -26,6 +26,18 @@
     placeholder: 'Zoek titels...',
     title: 'Zoeken',
   },
+  notFound: {
+    address: 'Opgevraagd adres',
+    deleted: 'Deze pagina is op {{date}} verwijderd.',
+    draftMessage: 'Er is een concept over dit onderwerp.',
+    viewDraft: 'Lees het concept',
+    revisionMessage: 'Deze versie van de pagina bestaat niet.',
+    currentPage: 'Bekijk de huidige pagina',
+    viewHistory: 'Bekijk de paginageschiedenis',
+    otherMessage: 'We hebben op dit adres geen pagina gevonden.',
+    searchLabel: 'Zoek in Agpedia',
+    similar: 'Pagina’s met vergelijkbare namen',
+  },
   redLink: {
     hover: {
       signedOut: 'We hebben nog geen artikel over dit onderwerp. {{link}}',

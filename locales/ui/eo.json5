@@ -25,6 +25,18 @@
     placeholder: 'Serĉi titolojn...',
     title: 'Serĉo',
   },
+  notFound: {
+    address: 'Petita adreso',
+    deleted: 'Ĉi tiu paĝo estis forigita la {{date}}.',
+    draftMessage: 'Ekzistas malneto pri ĉi tiu temo.',
+    viewDraft: 'Legi la malneton',
+    revisionMessage: 'Ĉi tiu versio de la paĝo ne ekzistas.',
+    currentPage: 'Vidi la aktualan paĝon',
+    viewHistory: 'Vidi la paĝhistorion',
+    otherMessage: 'Ni ne trovis paĝon ĉe ĉi tiu adreso.',
+    searchLabel: 'Serĉi en Agpedia',
+    similar: 'Paĝoj kun similaj nomoj',
+  },
   redLink: {
     hover: {
       signedOut: 'Ni ankoraŭ ne havas artikolon pri ĉi tiu temo. {{link}}',

@@ -34,6 +34,7 @@ import {
 } from './lib/content-language.js';
 import { getDiffLabels, renderEntityDiff } from './lib/diff.js';
 import { fetchUserNames, renderRevisionHistory } from './lib/history.js';
+import { hasInvalidRevisionQuery, renderNotFound } from './lib/not-found.js';
 
 const { mlString } = dal;
 
@@ -88,7 +89,7 @@ export const registerCitationRoutes = (app: Express) => {
     const langOverride = normalizeOverrideLang(langParam);
 
     if (!key || !claimId) {
-      res.status(404).type('text').send(req.t('page.notFound'));
+      renderNotFound(req, res);
       return;
     }
 
@@ -102,7 +103,7 @@ export const registerCitationRoutes = (app: Express) => {
           return await listCitationClaimRevisions(dalInstance, key, claimId);
         } catch (error) {
           if (error instanceof NotFoundError) {
-            res.status(404).type('text').send(req.t('page.notFound'));
+            renderNotFound(req, res);
             return null;
           }
           throw error;
@@ -115,13 +116,15 @@ export const registerCitationRoutes = (app: Express) => {
         .map(rev => rev.revUser)
         .filter((id): id is string => Boolean(id));
       const { userMap, usernames } = await fetchUserNames(dalInstance, userIds);
+      const missingRevision = () => renderNotFound(req, res, { kind: 'revision', currentPath: `/cite/${encodeURIComponent(key)}/claims/${encodeURIComponent(claimId)}` });
+      if (hasInvalidRevisionQuery(req)) return missingRevision();
       const selectedRevision = revIdParam
         ? await (async () => {
             try {
               return (await readCitationClaimRevision(dalInstance, key, claimId, revIdParam)).revision;
             } catch (error) {
               if (error instanceof NotFoundError) {
-                res.status(404).type('text').send(req.t('page.revisionNotFound'));
+                missingRevision();
                 return null;
               }
               throw error;
@@ -257,9 +260,8 @@ export const registerCitationRoutes = (app: Express) => {
             labels: diffLabels,
           });
         } catch (error) {
-          if (!(error instanceof NotFoundError)) {
-            throw error;
-          }
+          if (error instanceof NotFoundError) return missingRevision();
+          throw error;
         }
       }
 
@@ -339,7 +341,7 @@ export const registerCitationRoutes = (app: Express) => {
     const langOverride = normalizeOverrideLang(langParam);
 
     if (!key) {
-      res.status(404).type('text').send(req.t('page.notFound'));
+      renderNotFound(req, res);
       return;
     }
 
@@ -353,7 +355,7 @@ export const registerCitationRoutes = (app: Express) => {
           return { revisionsResult };
         } catch (error) {
           if (error instanceof NotFoundError) {
-            res.status(404).type('text').send(req.t('page.notFound'));
+            renderNotFound(req, res);
             return null;
           }
           throw error;
@@ -368,13 +370,15 @@ export const registerCitationRoutes = (app: Express) => {
         .filter((id): id is string => Boolean(id));
       const { userMap, usernames } = await fetchUserNames(dalInstance, userIds);
 
+      const missingRevision = () => renderNotFound(req, res, { kind: 'revision', currentPath: `/cite/${encodeURIComponent(key)}` });
+      if (hasInvalidRevisionQuery(req)) return missingRevision();
       const selectedRevision = revIdParam
         ? await (async () => {
             try {
               return (await readCitationRevision(dalInstance, key, revIdParam)).revision;
             } catch (error) {
               if (error instanceof NotFoundError) {
-                res.status(404).type('text').send(req.t('page.revisionNotFound'));
+                missingRevision();
                 return null;
               }
               throw error;
@@ -568,9 +572,8 @@ export const registerCitationRoutes = (app: Express) => {
             labels: diffLabels,
           });
         } catch (error) {
-          if (!(error instanceof NotFoundError)) {
-            throw error;
-          }
+          if (error instanceof NotFoundError) return missingRevision();
+          throw error;
         }
       }
 

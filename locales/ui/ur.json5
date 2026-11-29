@@ -25,6 +25,18 @@
     placeholder: 'عنوان تلاش کریں...',
     title: 'تلاش',
   },
+  notFound: {
+    address: 'درخواست کردہ پتہ',
+    deleted: 'یہ صفحہ {{date}} کو حذف کیا گیا تھا۔',
+    draftMessage: 'اس موضوع پر ایک مسودہ موجود ہے۔',
+    viewDraft: 'مسودہ پڑھیں',
+    revisionMessage: 'صفحے کا یہ نسخہ موجود نہیں ہے۔',
+    currentPage: 'موجودہ صفحہ دیکھیں',
+    viewHistory: 'صفحے کی تاریخ دیکھیں',
+    otherMessage: 'اس پتے پر کوئی صفحہ نہیں ملا۔',
+    searchLabel: 'ایگپیڈیا میں تلاش کریں',
+    similar: 'ملتے جلتے ناموں والے صفحات',
+  },
   redLink: {
     hover: {
       signedOut: 'ہمارے پاس ابھی تک اس موضوع پر کوئی مضمون نہیں ہے۔ {{link}}',

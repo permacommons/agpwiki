@@ -25,6 +25,18 @@
     placeholder: 'Hľadať názvy...',
     title: 'Vyhľadávanie',
   },
+  notFound: {
+    address: 'Požadovaná adresa',
+    deleted: 'Táto stránka bola odstránená {{date}}.',
+    draftMessage: 'K tejto téme existuje koncept.',
+    viewDraft: 'Prečítať koncept',
+    revisionMessage: 'Táto verzia stránky neexistuje.',
+    currentPage: 'Zobraziť aktuálnu stránku',
+    viewHistory: 'Zobraziť históriu stránky',
+    otherMessage: 'Na tejto adrese sme nenašli žiadnu stránku.',
+    searchLabel: 'Hľadať v Agpedii',
+    similar: 'Stránky s podobnými názvami',
+  },
   redLink: {
     hover: {
       signedOut: 'O tejto téme ešte nemáme článok. {{link}}',

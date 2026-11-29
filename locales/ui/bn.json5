@@ -25,6 +25,18 @@
     placeholder: 'শিরোনাম খুঁজুন...',
     title: 'অনুসন্ধান',
   },
+  notFound: {
+    address: 'অনুরোধ করা ঠিকানা',
+    deleted: 'এই পাতাটি {{date}} তারিখে মুছে ফেলা হয়েছে।',
+    draftMessage: 'এই বিষয়ে একটি খসড়া আছে।',
+    viewDraft: 'খসড়াটি পড়ুন',
+    revisionMessage: 'পাতাটির এই সংস্করণটি নেই।',
+    currentPage: 'বর্তমান পাতাটি দেখুন',
+    viewHistory: 'পাতার ইতিহাস দেখুন',
+    otherMessage: 'এই ঠিকানায় কোনো পাতা পাওয়া যায়নি।',
+    searchLabel: 'আগপিডিয়ায় খুঁজুন',
+    similar: 'একই রকম নামের পাতা',
+  },
   redLink: {
     hover: {
       signedOut: 'এই বিষয়ে আমাদের এখনও কোনো নিবন্ধ নেই। {{link}}',
