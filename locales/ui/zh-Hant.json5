@@ -25,6 +25,18 @@
     placeholder: '搜尋標題...',
     title: '搜尋',
   },
+  notFound: {
+    address: '請求的網址',
+    deleted: '此頁面已於 {{date}} 刪除。',
+    draftMessage: '這個主題已有草稿。',
+    viewDraft: '閱讀草稿',
+    revisionMessage: '此版本的頁面不存在。',
+    currentPage: '查看目前的頁面',
+    viewHistory: '查看頁面歷史',
+    otherMessage: '找不到此網址對應的頁面。',
+    searchLabel: '搜尋 Agpedia',
+    similar: '名稱相近的頁面',
+  },
   redLink: {
     hover: {
       signedOut: '我們還沒有關於這個主題的條目。{{link}}',

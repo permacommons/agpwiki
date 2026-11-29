@@ -26,6 +26,18 @@
     placeholder: 'Rechercher des titres...',
     title: 'Recherche',
   },
+  notFound: {
+    address: 'Adresse demandée',
+    deleted: 'Cette page a été supprimée le {{date}}.',
+    draftMessage: 'Il existe un brouillon sur ce sujet.',
+    viewDraft: 'Lire le brouillon',
+    revisionMessage: 'Cette version de la page n’existe pas.',
+    currentPage: 'Voir la page actuelle',
+    viewHistory: 'Voir l’historique de la page',
+    otherMessage: 'Nous n’avons trouvé aucune page à cette adresse.',
+    searchLabel: 'Rechercher dans Agpedia',
+    similar: 'Pages aux noms similaires',
+  },
   redLink: {
     hover: {
       signedOut: 'Nous n’avons pas encore d’article sur ce sujet. {{link}}',

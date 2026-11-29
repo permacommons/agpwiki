@@ -25,6 +25,18 @@
     placeholder: 'Başlıkları ara...',
     title: 'Ara',
   },
+  notFound: {
+    address: 'İstenen adres',
+    deleted: 'Bu sayfa {{date}} tarihinde silindi.',
+    draftMessage: 'Bu konuyla ilgili bir taslak var.',
+    viewDraft: 'Taslağı oku',
+    revisionMessage: 'Sayfanın bu sürümü mevcut değil.',
+    currentPage: 'Güncel sayfayı görüntüle',
+    viewHistory: 'Sayfa geçmişini görüntüle',
+    otherMessage: 'Bu adreste bir sayfa bulamadık.',
+    searchLabel: 'Agpedia’da ara',
+    similar: 'Benzer adlı sayfalar',
+  },
   redLink: {
     hover: {
       signedOut: 'Bu konu hakkında henüz bir maddemiz yok. {{link}}',

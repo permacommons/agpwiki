@@ -25,6 +25,18 @@
     placeholder: 'Шукати назви...',
     title: 'Пошук',
   },
+  notFound: {
+    address: 'Запитана адреса',
+    deleted: 'Цю сторінку видалено {{date}}.',
+    draftMessage: 'На цю тему є чернетка.',
+    viewDraft: 'Читати чернетку',
+    revisionMessage: 'Цієї версії сторінки не існує.',
+    currentPage: 'Переглянути поточну сторінку',
+    viewHistory: 'Переглянути історію сторінки',
+    otherMessage: 'За цією адресою сторінку не знайдено.',
+    searchLabel: 'Шукати в Агпедії',
+    similar: 'Сторінки з подібними назвами',
+  },
   redLink: {
     hover: {
       signedOut: 'У нас ще немає статті на цю тему. {{link}}',

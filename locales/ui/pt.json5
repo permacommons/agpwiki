@@ -25,6 +25,18 @@
     placeholder: 'Pesquisar títulos...',
     title: 'Pesquisa',
   },
+  notFound: {
+    address: 'Endereço solicitado',
+    deleted: 'Esta página foi excluída em {{date}}.',
+    draftMessage: 'Há um rascunho sobre este assunto.',
+    viewDraft: 'Ler o rascunho',
+    revisionMessage: 'Esta versão da página não existe.',
+    currentPage: 'Ver a página atual',
+    viewHistory: 'Ver o histórico da página',
+    otherMessage: 'Não encontramos nenhuma página neste endereço.',
+    searchLabel: 'Pesquisar na Agpedia',
+    similar: 'Páginas com nomes semelhantes',
+  },
   redLink: {
     hover: {
       signedOut: 'Ainda não temos um artigo sobre este tema. {{link}}',

@@ -19,6 +19,7 @@ import { registerDiscussionRoutes } from './routes/discussion.js';
 import { registerFollowRoutes } from './routes/follow.js';
 import { registerForumRoutes } from './routes/forum.js';
 import { renderAccountBanner } from './routes/lib/account-banner.js';
+import { notFoundFallback } from './routes/lib/not-found.js';
 import { registerLocaleRoutes } from './routes/locale.js';
 import { registerMediaRoutes } from './routes/media.js';
 import { registerMentionRoutes } from './routes/mentions.js';
@@ -117,6 +118,7 @@ registerForumRoutes(app);
 registerAccountRequestRoutes(app);
 registerDiscussionRoutes(app);
 registerPageRoutes(app);
+app.use(notFoundFallback);
 
 const port = config.get<number>('server.port');
 

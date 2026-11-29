@@ -25,6 +25,18 @@
     placeholder: 'Szukaj tytułów...',
     title: 'Szukaj',
   },
+  notFound: {
+    address: 'Żądany adres',
+    deleted: 'Tę stronę usunięto {{date}}.',
+    draftMessage: 'Istnieje szkic na ten temat.',
+    viewDraft: 'Przeczytaj szkic',
+    revisionMessage: 'Ta wersja strony nie istnieje.',
+    currentPage: 'Zobacz aktualną stronę',
+    viewHistory: 'Zobacz historię strony',
+    otherMessage: 'Nie znaleźliśmy strony pod tym adresem.',
+    searchLabel: 'Szukaj w Agpedii',
+    similar: 'Strony o podobnych nazwach',
+  },
   redLink: {
     hover: {
       signedOut: 'Nie mamy jeszcze artykułu na ten temat. {{link}}',

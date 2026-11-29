@@ -60,6 +60,7 @@ import {
 import { buildDiscussionContext, loadDiscussionPage } from './lib/discussion-page.js';
 import { HISTORY_ANCHOR } from './lib/history.js';
 import { renderMarkdownPreviewHtml } from './lib/markdown-preview.js';
+import { renderNotFound } from './lib/not-found.js';
 import { howToEditPath } from './lib/operator-edit-link.js';
 import { renderPageSignoffs } from './lib/page-signoffs.js';
 import { renderPageTabs } from './lib/page-tabs.js';
@@ -278,7 +279,7 @@ const resolveDiscussionPage = async (
   slug: string
 ): Promise<DiscussionPageRecord | null> => {
   if (isBlockedSlug(slug) || !forumPageCategory(slug)) {
-    res.status(404).type('text').send(req.t('page.notFound'));
+    renderNotFound(req, res);
     return null;
   }
   let page: DiscussionPageRecord;
@@ -294,7 +295,7 @@ const resolveDiscussionPage = async (
     if (!page) {
       const orphan = await findOrphanedDiscussion(dalInstance, addressForm);
       if (!orphan) {
-        res.status(404).type('text').send(req.t('page.notFound'));
+        renderNotFound(req, res);
         return null;
       }
       page = {
@@ -476,7 +477,7 @@ const resolveDiscussionPost = async (
 ): Promise<DiscussionPostRecord | null> => {
   const post = await findCurrentPostBySlugOrAlias(dalInstance, slug);
   if (!post) {
-    res.status(404).type('text').send(req.t('page.notFound'));
+    renderNotFound(req, res);
     return null;
   }
   if (post.slug !== slug) {

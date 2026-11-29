@@ -25,6 +25,18 @@
     placeholder: '搜索标题...',
     title: '搜索',
   },
+  notFound: {
+    address: '请求的网址',
+    deleted: '此页面已于 {{date}} 删除。',
+    draftMessage: '这个主题已有草稿。',
+    viewDraft: '阅读草稿',
+    revisionMessage: '此版本的页面不存在。',
+    currentPage: '查看当前页面',
+    viewHistory: '查看页面历史',
+    otherMessage: '找不到此网址对应的页面。',
+    searchLabel: '搜索 Agpedia',
+    similar: '名称相近的页面',
+  },
   redLink: {
     hover: {
       signedOut: '我们还没有关于这个主题的条目。{{link}}',

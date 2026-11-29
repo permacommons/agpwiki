@@ -25,6 +25,18 @@
     placeholder: 'शीर्षक खोजें...',
     title: 'खोज',
   },
+  notFound: {
+    address: 'अनुरोधित पता',
+    deleted: 'यह पृष्ठ {{date}} को हटा दिया गया था।',
+    draftMessage: 'इस विषय पर एक मसौदा है।',
+    viewDraft: 'मसौदा पढ़ें',
+    revisionMessage: 'पृष्ठ का यह संस्करण मौजूद नहीं है।',
+    currentPage: 'वर्तमान पृष्ठ देखें',
+    viewHistory: 'पृष्ठ का इतिहास देखें',
+    otherMessage: 'इस पते पर कोई पृष्ठ नहीं मिला।',
+    searchLabel: 'Agpedia में खोजें',
+    similar: 'मिलते-जुलते नाम वाले पृष्ठ',
+  },
   redLink: {
     hover: {
       signedOut: 'इस विषय पर हमारे पास अभी तक कोई लेख नहीं है। {{link}}',

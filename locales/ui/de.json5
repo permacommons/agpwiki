@@ -26,6 +26,18 @@
     placeholder: 'Titel durchsuchen...',
     title: 'Suche',
   },
+  notFound: {
+    address: 'Gesuchte Adresse',
+    deleted: 'Diese Seite wurde am {{date}} gelöscht.',
+    draftMessage: 'Zu diesem Thema gibt es einen Entwurf.',
+    viewDraft: 'Entwurf lesen',
+    revisionMessage: 'Diese Version der Seite existiert nicht.',
+    currentPage: 'Aktuelle Seite ansehen',
+    viewHistory: 'Versionsgeschichte ansehen',
+    otherMessage: 'Unter dieser Adresse wurde keine Seite gefunden.',
+    searchLabel: 'Agpedia durchsuchen',
+    similar: 'Seiten mit ähnlichen Namen',
+  },
   redLink: {
     hover: {
       signedOut: 'Zu diesem Thema haben wir noch keinen Artikel. {{link}}',

@@ -4,6 +4,7 @@ import { initializePostgreSQL } from '../db.js';
 import { normalizeSlug } from '../lib/slug.js';
 import { findCurrentPageIdBySlug } from '../services/page-lookup-service.js';
 import { followPage, unfollowPage } from '../services/page-subscription-service.js';
+import { renderNotFound } from './lib/not-found.js';
 import { safeReturnPath } from './lib/notifications.js';
 
 export const FOLLOW_PATH = '/tool/follow';
@@ -22,7 +23,7 @@ export const registerFollowRoutes = (app: Express) => {
     const dal = await initializePostgreSQL();
     const pageId = slug ? await findCurrentPageIdBySlug(slug) : null;
     if (!pageId) {
-      res.status(404).type('text').send(req.t('page.notFound'));
+      renderNotFound(req, res);
       return;
     }
     if (req.body?.action === 'unfollow') {

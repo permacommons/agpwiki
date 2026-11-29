@@ -82,6 +82,7 @@ import {
   createPreviewHandler,
   renderMarkdownPreviewHtml,
 } from './lib/markdown-preview.js';
+import { renderNotFound } from './lib/not-found.js';
 import { resolveForumValidationMessage } from './lib/validation-messages.js';
 
 const { mlString } = dal;
@@ -408,7 +409,7 @@ const registerPageLinkedForumRoutes = (app: Express, category: 'articles' | 'pol
       res.redirect(301, pageDiscussionPath(req.params.slug));
     } catch (error) {
       if (error instanceof ValidationError) {
-        res.status(404).type('text').send(req.t('page.notFound'));
+        renderNotFound(req, res);
         return;
       }
       throw error;
@@ -420,7 +421,7 @@ const registerPageLinkedForumRoutes = (app: Express, category: 'articles' | 'pol
       res.redirect(308, pageDiscussionPath(req.params.slug));
     } catch (error) {
       if (error instanceof ValidationError) {
-        res.status(404).type('text').send(req.t('page.notFound'));
+        renderNotFound(req, res);
         return;
       }
       throw error;
@@ -492,7 +493,7 @@ export const registerForumRoutes = (app: Express) => {
       res.redirect(301, movedThreadPath(thread));
     } catch (error) {
       if (error instanceof NotFoundError) {
-        res.status(404).type('text').send(req.t('page.notFound'));
+        renderNotFound(req, res);
         return;
       }
       console.error('Failed to render forum thread:', error);
@@ -524,7 +525,7 @@ export const registerForumRoutes = (app: Express) => {
         return;
       }
       if (error instanceof NotFoundError) {
-        res.status(404).type('text').send(req.t('page.notFound'));
+        renderNotFound(req, res);
         return;
       }
       console.error('Failed to create forum comment:', error);
@@ -553,7 +554,7 @@ export const registerForumRoutes = (app: Express) => {
       res.redirect(303, threadLinkPath(thread));
     } catch (error) {
       if (error instanceof NotFoundError) {
-        res.status(404).type('text').send(req.t('page.notFound'));
+        renderNotFound(req, res);
         return;
       }
       console.error('Failed to update forum thread subscription:', error);
@@ -583,7 +584,7 @@ export const registerForumRoutes = (app: Express) => {
         return;
       }
       if (error instanceof NotFoundError) {
-        res.status(404).type('text').send(req.t('page.notFound'));
+        renderNotFound(req, res);
         return;
       }
       if (isRevisionConflictError(error)) {
@@ -616,7 +617,7 @@ export const registerForumRoutes = (app: Express) => {
         return;
       }
       if (error instanceof NotFoundError) {
-        res.status(404).type('text').send(req.t('page.notFound'));
+        renderNotFound(req, res);
         return;
       }
       if (isRevisionConflictError(error)) {
@@ -649,7 +650,7 @@ export const registerForumRoutes = (app: Express) => {
         return;
       }
       if (error instanceof NotFoundError) {
-        res.status(404).type('text').send(req.t('page.notFound'));
+        renderNotFound(req, res);
         return;
       }
       if (isRevisionConflictError(error)) {
@@ -673,7 +674,7 @@ export const registerForumRoutes = (app: Express) => {
         return;
       }
       if (error instanceof NotFoundError) {
-        res.status(404).type('text').send(req.t('page.notFound'));
+        renderNotFound(req, res);
         return;
       }
       if (isRevisionConflictError(error)) {
@@ -700,7 +701,7 @@ export const registerForumRoutes = (app: Express) => {
         return;
       }
       if (error instanceof NotFoundError) {
-        res.status(404).type('text').send(req.t('page.notFound'));
+        renderNotFound(req, res);
         return;
       }
       console.error('Failed to show comment editor:', error);
@@ -733,7 +734,7 @@ export const registerForumRoutes = (app: Express) => {
         return;
       }
       if (error instanceof NotFoundError) {
-        res.status(404).type('text').send(req.t('page.notFound'));
+        renderNotFound(req, res);
         return;
       }
       if (originalComment && (error instanceof ValidationError || isRevisionConflictError(error))) {
@@ -814,7 +815,7 @@ export const registerForumRoutes = (app: Express) => {
       withForumPage(res, req.t('forum.comment.historyTitle'), bodyHtml, `<div class="page-label">${req.t('label.forum')}</div>`);
     } catch (error) {
       if (error instanceof NotFoundError) {
-        res.status(404).type('text').send(req.t('page.notFound'));
+        renderNotFound(req, res);
         return;
       }
       console.error('Failed to render forum comment history:', error);
@@ -828,7 +829,7 @@ export const registerForumRoutes = (app: Express) => {
       await renderSectionPage(req, res, category);
     } catch (error) {
       if (error instanceof NotFoundError) {
-        res.status(404).type('text').send(req.t('page.notFound'));
+        renderNotFound(req, res);
         return;
       }
       console.error('Failed to render forum category:', error);
@@ -882,7 +883,7 @@ export const registerForumRoutes = (app: Express) => {
         return;
       }
       if (error instanceof NotFoundError) {
-        res.status(404).type('text').send(req.t('page.notFound'));
+        renderNotFound(req, res);
         return;
       }
       console.error('Failed to create forum thread:', error);

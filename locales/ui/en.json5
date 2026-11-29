@@ -248,6 +248,18 @@
     // Translators: "slug" means the URL-safe page identifier (for example, "barack-obama" in "/wiki/barack-obama"), not a garden slug.
     "description": "Search page titles and slugs."
   },
+  "notFound": {
+    "address": "Requested address",
+    "deleted": "This page was deleted on {{date}}.",
+    "draftMessage": "There’s a draft on this topic.",
+    "viewDraft": "Read the draft",
+    "revisionMessage": "This version of the page doesn’t exist.",
+    "currentPage": "View the current page",
+    "viewHistory": "View the page history",
+    "otherMessage": "We couldn’t find a page at this address.",
+    "searchLabel": "Search Agpedia",
+    "similar": "Pages with similar names"
+  },
   "redLink": {
     "hover": {
       "signedOut": "We don't have an article on this topic yet. {{link}}",

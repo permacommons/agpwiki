@@ -25,6 +25,18 @@
     placeholder: 'Cari judul...',
     title: 'Pencarian',
   },
+  notFound: {
+    address: 'Alamat yang diminta',
+    deleted: 'Halaman ini dihapus pada {{date}}.',
+    draftMessage: 'Ada draf tentang topik ini.',
+    viewDraft: 'Baca draf',
+    revisionMessage: 'Versi halaman ini tidak ada.',
+    currentPage: 'Lihat halaman terkini',
+    viewHistory: 'Lihat riwayat halaman',
+    otherMessage: 'Kami tidak menemukan halaman di alamat ini.',
+    searchLabel: 'Cari di Agpedia',
+    similar: 'Halaman dengan nama serupa',
+  },
   redLink: {
     hover: {
       signedOut: 'Kami belum memiliki artikel tentang topik ini. {{link}}',

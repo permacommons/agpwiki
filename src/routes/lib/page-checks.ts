@@ -1,5 +1,6 @@
 import type { TFunction } from 'i18next';
 import { escapeHtml, renderText, type SafeText } from '../../render.js';
+import { HISTORY_ANCHOR } from './history.js';
 
 export type PageCheckMetricSummary = {
   issuesFound: { high: number; medium: number; low: number };
@@ -263,7 +264,7 @@ export const renderPageCheckHistory = ({
     langOverride
   );
 
-  return `<details class="page-history page-checks">
+  return `<details class="page-history page-checks" id="${HISTORY_ANCHOR}">
   <summary>${t('history.title')}</summary>
   <form class="history-form" method="get" action="${actionHref}">
     <div class="history-actions">

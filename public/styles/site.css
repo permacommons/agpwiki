@@ -4681,3 +4681,106 @@ a.mention:focus-visible {
 .change-user {
   font-family: 'IBM Plex Sans', sans-serif;
 }
+
+.not-found {
+  width: min(100% - 3rem, 44rem);
+  margin: clamp(2.5rem, 7vw, 6rem) auto;
+}
+.not-found-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: clamp(.75rem, 4vw, 2.5rem);
+  padding: clamp(1.25rem, 4vw, 2.5rem);
+  border: 1px solid var(--tint-rule);
+  border-radius: 1rem;
+  background: var(--tint);
+}
+.not-found h1 {
+  margin: 0;
+  color: var(--brand);
+  font-size: clamp(1.75rem, 5vw, 3rem);
+  line-height: 1.1;
+}
+.not-found-address {
+  margin: .65rem 0 0;
+  font: .875rem/1.5 'IBM Plex Sans', sans-serif;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.not-found-address bdi {
+  display: block;
+  font-family: ui-monospace, monospace;
+  color: var(--ink);
+}
+.not-found-message {
+  margin: 1rem 0 0;
+}
+.not-found-icon {
+  display: block;
+  width: clamp(2.75rem, 11vw, 6.75rem);
+  height: auto;
+}
+.not-found-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem 1rem;
+  padding: 0;
+  margin: .5rem 0 0;
+  list-style: none;
+}
+.not-found-search {
+  margin-top: 1.5rem;
+  font-family: 'IBM Plex Sans', sans-serif;
+}
+.not-found-search label {
+  display: block;
+  margin-bottom: .35rem;
+  font-weight: 600;
+}
+.not-found-search-controls {
+  display: flex;
+  align-items: stretch;
+  gap: .5rem;
+}
+.not-found-search .search-input {
+  min-width: 0;
+  flex: 1;
+  border-color: #8b919b;
+  border-radius: .5rem;
+}
+.not-found-search button {
+  padding: .5rem 1rem;
+  border: 1px solid transparent;
+  border-radius: .5rem;
+  background: var(--accent);
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.not-found-search button:hover {
+  background: var(--accent-hover);
+}
+.not-found a:focus-visible,
+.not-found-search :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.not-found-section {
+  border-top: 1px solid var(--rule);
+  margin-top: 1.75rem;
+  padding-top: 1rem;
+}
+.not-found-section h2 {
+  margin: 0 0 .5rem;
+  font-size: 1.25rem;
+}
+.not-found-section ul {
+  margin: 0;
+  padding-inline-start: 1.25rem;
+}
+.not-found-wikipedia .wiki-link-preview-popover__attribution {
+  color: var(--muted);
+  font-size: .875rem;
+}

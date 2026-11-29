@@ -66,9 +66,14 @@
       suggestions: headerForm.querySelector('.search-suggestions'),
       renderSuggestions: (items) => {
         const suggestions = headerForm.querySelector('.search-suggestions');
-        suggestions.innerHTML = items
-          .map((item) => `<li><a href="/${item.slug}">${item.title}</a></li>`)
-          .join('');
+        suggestions.replaceChildren(...items.map(({ slug, title }) => {
+          const item = document.createElement('li');
+          const link = document.createElement('a');
+          link.href = `/${slug.split('/').map(encodeURIComponent).join('/')}`;
+          link.textContent = title;
+          item.append(link);
+          return item;
+        }));
         suggestions.style.display = items.length ? 'block' : 'none';
       },
     });

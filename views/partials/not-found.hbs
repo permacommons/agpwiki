@@ -1,0 +1,56 @@
+<main class="not-found">
+  <div class="not-found-hero">
+    <div>
+      <h1>{{title}}</h1>
+      <p class="not-found-address">{{__ "notFound.address"}} <bdi>{{notFound.address}}</bdi></p>
+      {{#if notFound.deletedMessage}}
+        <p class="not-found-message">{{notFound.deletedMessage}}</p>
+      {{else if notFound.draftHref}}
+        <p class="not-found-message">{{__ "notFound.draftMessage"}} <a href="{{notFound.draftHref}}">{{__ "notFound.viewDraft"}}</a></p>
+      {{else if notFound.introHtml}}
+        <p class="not-found-message">{{{notFound.introHtml}}}</p>
+      {{else if notFound.currentHref}}
+        <p class="not-found-message">{{__ "notFound.revisionMessage"}}</p>
+        <ul class="not-found-links">
+          <li><a href="{{notFound.currentHref}}">{{__ "notFound.currentPage"}}</a></li>
+          <li><a href="{{notFound.historyHref}}">{{__ "notFound.viewHistory"}}</a></li>
+        </ul>
+      {{else}}
+        <p class="not-found-message">{{__ "notFound.otherMessage"}} <a href="{{notFound.sectionHref}}">{{notFound.sectionLabel}}</a></p>
+      {{/if}}
+    </div>
+    <svg class="not-found-icon" viewBox="240 158 470 476" aria-hidden="true" focusable="false">
+      <g fill="var(--brand)">
+        <rect x="250" y="560" width="450" height="64" rx="10"/>
+        <rect x="350" y="478" width="350" height="64" rx="10"/>
+        <rect x="450" y="396" width="250" height="64" rx="10"/>
+      </g>
+      <rect x="580" y="168" width="120" height="210" rx="8" fill="none" stroke="var(--accent)" stroke-width="13" stroke-dasharray="24 18"/>
+    </svg>
+  </div>
+
+  <form class="not-found-search" method="get" action="/search" role="search" aria-label="{{__ "notFound.searchLabel"}}">
+    <label for="not-found-query">{{__ "notFound.searchLabel"}}</label>
+    <div class="not-found-search-controls">
+      <input class="search-input" id="not-found-query" type="search" name="q" value="{{notFound.query}}" placeholder="{{__ "search.placeholder"}}" />
+      <button type="submit">{{__ "search.title"}}</button>
+    </div>
+  </form>
+
+  {{#if notFound.suggestions.length}}
+    <section class="not-found-section" aria-labelledby="not-found-similar">
+      <h2 id="not-found-similar">{{__ "notFound.similar"}}</h2>
+      <ul>
+        {{#each notFound.suggestions}}
+          <li><a href="{{href}}">{{title}}</a></li>
+        {{/each}}
+      </ul>
+    </section>
+  {{/if}}
+  {{#if notFound.wikipediaSlug}}
+    <section class="not-found-section not-found-wikipedia" data-inline-wiki-preview="{{notFound.wikipediaSlug}}" aria-labelledby="not-found-wikipedia" hidden>
+      <h2 id="not-found-wikipedia">{{__ "redLink.hover.wikipediaHeading"}}</h2>
+      <div data-inline-wiki-preview-body></div>
+    </section>
+  {{/if}}
+</main>

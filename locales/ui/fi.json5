@@ -25,6 +25,18 @@
     placeholder: 'Hae otsikoita...',
     title: 'Haku',
   },
+  notFound: {
+    address: 'Pyydetty osoite',
+    deleted: 'Tämä sivu poistettiin {{date}}.',
+    draftMessage: 'Tästä aiheesta on luonnos.',
+    viewDraft: 'Lue luonnos',
+    revisionMessage: 'Tätä sivun versiota ei ole olemassa.',
+    currentPage: 'Katso nykyistä sivua',
+    viewHistory: 'Katso sivun historiaa',
+    otherMessage: 'Tästä osoitteesta ei löytynyt sivua.',
+    searchLabel: 'Hae Agpediasta',
+    similar: 'Sivuja, joilla on samankaltaiset nimet',
+  },
   redLink: {
     hover: {
       signedOut: 'Meillä ei ole vielä artikkelia tästä aiheesta. {{link}}',
