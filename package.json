@@ -43,7 +43,7 @@
     "express": "^5.2.1",
     "file-type": "^21.0.0",
     "handlebars-i18n": "^1.10.2",
-    "hbs": "^4.2.0",
+    "hbs": "^4.4.0",
     "i18next": "^25.7.4",
     "i18next-fs-backend": "^2.6.1",
     "i18next-http-middleware": "^3.9.2",
