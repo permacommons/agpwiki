@@ -1,6 +1,6 @@
-import { randomBytes, scryptSync } from 'node:crypto';
 import readline from 'node:readline/promises';
 
+import { hashPassword } from '../auth/password.js';
 import { initializePostgreSQL } from '../db.js';
 import { isValidUsername, normalizeUsername, trimDisplayName } from '../lib/username.js';
 import User from '../models/user.js';
@@ -8,12 +8,6 @@ import User from '../models/user.js';
 const prompt = async (label: string, rl: readline.Interface) => {
   const value = await rl.question(label);
   return value.trim();
-};
-
-const hashPassword = (password: string): string => {
-  const salt = randomBytes(16).toString('hex');
-  const derived = scryptSync(password, salt, 64).toString('hex');
-  return `scrypt:${salt}:${derived}`;
 };
 
 const main = async () => {
@@ -46,7 +40,7 @@ const main = async () => {
       throw new Error(`User already exists for username: ${username}`);
     }
 
-    const passwordHash = hashPassword(password);
+    const passwordHash = await hashPassword(password);
     const user = await User.create({
       username,
       displayName,

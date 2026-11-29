@@ -21,6 +21,11 @@ test('Simple lists preserve pagination, revision guards, proposal scope and stat
     email: `${prefix}@example.com`, displayName: 'List test',
     passwordHash: randomBytes(32).toString('hex'),
   });
+  const reviser = await User.create({
+    username: `${prefix.replaceAll('-', '')}r`,
+    email: `${prefix}-reviser@example.com`, displayName: 'List reviser',
+    passwordHash: randomBytes(32).toString('hex'),
+  });
   const posts = [];
   for (const suffix of ['older', 'newer', 'deleted']) {
     const post = await BlogPost.createFirstRevision({ id: user.id });
@@ -52,7 +57,7 @@ test('Simple lists preserve pagination, revision guards, proposal scope and stat
     page.title = { en: suffix };
     await page.save();
     if (suffix === 'a') {
-      await page.newRevision({ id: user.id });
+      await page.newRevision({ id: reviser.id });
       page.title = { en: 'Current proposal' };
       page.properties = { proposal: { status: 'withdrawn' } };
       await page.save();
@@ -65,4 +70,5 @@ test('Simple lists preserve pagination, revision guards, proposal scope and stat
   assert.equal(proposals[0].status, 'withdrawn');
   assert.equal(proposals[1].status, null);
   assert.ok(proposals[0].updatedAt instanceof Date);
+  assert.deepEqual(proposals.map(page => page.creatorId), [user.id, user.id]);
 });

@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 import test from 'node:test';
 
 import { initializePostgreSQL } from '../src/db.js';
-import { decodeChangeCursor, encodeChangeCursor } from '../src/lib/change-cursor.js';
+import { decodeChangeCursor, encodeChangeCursor, toCursorTime } from '../src/lib/change-cursor.js';
 import { ValidationError } from '../src/lib/errors.js';
 import { createMcpServer } from '../src/mcp/core.js';
 import Citation from '../src/models/citation.js';
@@ -71,6 +71,14 @@ test('change cursors round-trip and reject anything else', () => {
     () => decodeChangeCursor(Buffer.from('2026-11-05T12:00:00Z|x').toString('base64url')),
     ValidationError
   );
+});
+
+test('Cursor times keep microseconds from any time zone', () => {
+  assert.equal(toCursorTime('2026-11-05T12:00:00.123456+00:00'), '2026-11-05T12:00:00.123456Z');
+  assert.equal(toCursorTime('2026-11-05T17:30:00.1+05:30'), '2026-11-05T12:00:00.100000Z');
+  assert.equal(toCursorTime('2026-01-01T00:00:00-01:00'), '2026-01-01T01:00:00.000000Z');
+  assert.equal(toCursorTime('2026-11-05T12:00:00.000001Z'), '2026-11-05T12:00:00.000001Z');
+  assert.throws(() => toCursorTime('2026-11-05 12:00:00'), TypeError);
 });
 
 test('notifications_list pages through own notifications and notifications_markRead marks them', async () => {
@@ -183,6 +191,25 @@ test('notifications_list excludes all notifications exactly at since', async () 
   assert.deepEqual(empty.notifications, []);
   const resumed = await call<NotificationList>(tools, 'notifications_list', { cursor: empty.cursor }, reader.id);
   assert.deepEqual(resumed.notifications, []);
+});
+
+test('notifications_list cursor from the last page polls only newer notifications', async () => {
+  const dal = await getDal();
+  const reader = await createTestUser('poller');
+  const add = async (subject: string, time: string) => {
+    const id = await createSiteNotification(dal, { userId: reader.id, kind: 'forum.reply', url: '/meta/test', subject });
+    await dal.query('UPDATE notifications SET created_at = $1 WHERE id = $2', [time, id]);
+  };
+  await add('seen', '2026-02-01T12:00:00.000001Z');
+  const tools = getTools();
+  const first = await call<NotificationList>(tools, 'notifications_list', {}, reader.id);
+  assert.deepEqual(first.notifications.map(n => n.subject), ['seen']);
+  assert.equal(first.hasMore, false);
+  assert.equal(decodeChangeCursor(first.cursor).time, '2026-02-01T12:00:00.000001Z');
+
+  await add('new', '2026-02-01T12:00:00.000002Z');
+  const next = await call<NotificationList>(tools, 'notifications_list', { cursor: first.cursor }, reader.id);
+  assert.deepEqual(next.notifications.map(n => n.subject), ['new']);
 });
 
 test('changes_since lists page changes after a cursor, by page or address prefix', async () => {

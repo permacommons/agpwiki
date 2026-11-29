@@ -15,6 +15,19 @@ export interface ChangeCursor {
 export const cursorTimeSql = (column: string) =>
   `to_char(${column} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
 
+const ISO_TIME_PATTERN = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,6}))?(Z|[+-]\d{2}:\d{2})$/;
+
+// Rewrites an ISO timestamp from PostgreSQL's JSON output, in any time zone
+// and with up to six fractional digits, in the form cursors use. Only whole
+// seconds pass through Date, so the microseconds survive.
+export const toCursorTime = (timestamp: string) => {
+  const match = ISO_TIME_PATTERN.exec(timestamp);
+  if (!match) throw new TypeError(`Not an ISO timestamp: ${timestamp}`);
+  const [, seconds, fraction = '', zone] = match;
+  const utc = new Date(`${seconds}${zone}`).toISOString();
+  return `${utc.slice(0, 19)}.${fraction.padEnd(6, '0')}Z`;
+};
+
 const CURSOR_TIME_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/;
 
 export const encodeChangeCursor = (cursor: ChangeCursor) =>
