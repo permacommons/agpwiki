@@ -35,51 +35,56 @@ export const enqueueNotificationJob = async <TPayload extends Record<string, unk
     createdAt: new Date(),
   });
 
-const toNotificationJobRecord = (
-  row: Record<string, unknown>
-): NotificationJobRecord<Record<string, unknown>> => ({
-  id: row.id as string,
-  type: row.type as string,
-  payload: (row.payload as Record<string, unknown> | null) ?? {},
-  status: row.status as NotificationJobStatus,
-  availableAt: row.available_at as Date,
-  lockedAt: (row.locked_at as Date | null) ?? null,
-  lockToken: (row.lock_token as string | null) ?? null,
-  attemptCount: Number(row.attempt_count) || 0,
-  lastError: (row.last_error as string | null) ?? null,
-  createdAt: row.created_at as Date,
-  processedAt: (row.processed_at as Date | null) ?? null,
-});
+const NOTIFICATION_JOB_FIELDS = [
+  'id',
+  'type',
+  'payload',
+  'status',
+  'availableAt',
+  'lockedAt',
+  'lockToken',
+  'attemptCount',
+  'lastError',
+  'createdAt',
+  'processedAt',
+] as const;
 
 export const claimPendingNotificationJobs = async (
   dal: DataAccessLayer,
   limit: number,
-  now = new Date()
+  now = new Date(),
+  transaction?: PoolClient
 ) => {
   const lockToken = randomUUID();
-  const result = await dal.query(
-    `WITH claimed AS (
-       SELECT id
-       FROM ${NotificationJob.tableName}
-       WHERE status = 'pending'
-         AND available_at <= $1
-       ORDER BY available_at ASC, created_at ASC
-       LIMIT $2
-       FOR UPDATE SKIP LOCKED
-     )
-     UPDATE ${NotificationJob.tableName} jobs
-     SET status = 'processing',
-         locked_at = $1,
-         lock_token = $3
-     FROM claimed
-     WHERE jobs.id = claimed.id
-     RETURNING jobs.*`,
-    [now, limit, lockToken]
-  );
+  const Jobs = dal.getModel(NotificationJob);
+  const { rows } = await Jobs.filterWhere({ status: 'pending', availableAt: Jobs.ops.lte(now) })
+    .orderBy('availableAt')
+    .orderBy('createdAt')
+    .orderBy('id')
+    .limit(limit)
+    .forUpdate({ skipLocked: true })
+    .update(
+      { status: 'processing', lockedAt: now, lockToken },
+      { returning: NOTIFICATION_JOB_FIELDS, transaction }
+    );
 
   return {
     lockToken,
-    jobs: result.rows.map(row => toNotificationJobRecord(row as Record<string, unknown>)),
+    jobs: rows.map(
+      (row): NotificationJobRecord => ({
+        id: row.id as string,
+        type: row.type,
+        payload: (row.payload as Record<string, unknown> | null) ?? {},
+        status: row.status as NotificationJobStatus,
+        availableAt: row.availableAt as Date,
+        lockedAt: row.lockedAt ?? null,
+        lockToken: row.lockToken ?? null,
+        attemptCount: Number(row.attemptCount) || 0,
+        lastError: row.lastError ?? null,
+        createdAt: row.createdAt as Date,
+        processedAt: row.processedAt ?? null,
+      })
+    ),
   };
 };
 

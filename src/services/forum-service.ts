@@ -333,41 +333,42 @@ export const listForumCategories = async (
     .groupBy('category')
     .aggregateGrouped('COUNT');
 
-  const latestRows = await dalInstance.query(
-    `SELECT DISTINCT ON (t.category)
-       t.category,
-       t.id AS thread_id,
-       t.page_slug,
-       t.title,
-       t.canonical_language,
-       c.id AS comment_id,
-       c.created_at
-     FROM ${ForumThread.tableName} t
-     INNER JOIN ${ForumComment.tableName} c
-       ON c.thread_id = t.id
-      AND c._old_rev_of IS NULL
-      AND c._rev_deleted = false
-     WHERE t._old_rev_of IS NULL
-       AND t._rev_deleted = false
-       AND t.attached_type IS NULL
-     ORDER BY t.category, c.created_at DESC, c._rev_date DESC`,
-    []
-  );
+  const latestRows = await dalInstance
+    .getModel(ForumComment)
+    .filterWhere({})
+    .whereRelated('thread', 'attachedType', null)
+    .distinctOn('thread.category')
+    .orderBy('thread.category')
+    .orderBy('createdAt', 'DESC')
+    .orderBy('_revDate', 'DESC')
+    .orderBy('id', 'DESC')
+    .selectRelated({
+      fields: ['id', 'createdAt'],
+      relations: {
+        thread: { fields: ['id', 'category', 'pageSlug', 'title', 'canonicalLanguage'] },
+      },
+    });
 
   const latestByCategory = new Map(
-    latestRows.rows.map(row => [
-      row.category as string,
-      {
-        id: row.thread_id as string,
-        threadId: row.thread_id as string,
-        category: row.category as string,
-        pageSlug: (row.page_slug as string | null) ?? null,
-        commentId: row.comment_id as string,
-        title: (row.title as Record<string, string> | null) ?? null,
-        canonicalLanguage: (row.canonical_language as string | null) ?? null,
-        createdAt: (row.created_at as Date | null) ?? null,
-      },
-    ])
+    latestRows.flatMap(({ id, createdAt, thread }) =>
+      thread
+        ? [
+            [
+              thread.category,
+              {
+                id: thread.id as string,
+                threadId: thread.id as string,
+                category: thread.category,
+                pageSlug: thread.pageSlug ?? null,
+                commentId: id as string,
+                title: thread.title ?? null,
+                canonicalLanguage: thread.canonicalLanguage ?? null,
+                createdAt: createdAt ?? null,
+              },
+            ] as const,
+          ]
+        : []
+    )
   );
 
   return FORUM_CATEGORIES.map(slug => ({

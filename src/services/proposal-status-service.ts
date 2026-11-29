@@ -209,13 +209,11 @@ export async function listProposalPages(dalInstance: DataAccessLayer): Promise<P
   const positions = new Map<string, ProposalPositionCounts>();
   if (ids.length) {
     const [creatorRows, positionRows] = await Promise.all([
-      dalInstance.query(
-        `SELECT DISTINCT ON (COALESCE(_old_rev_of, id)) COALESCE(_old_rev_of, id) AS page_id, _rev_user AS user_id
-           FROM pages
-          WHERE id = ANY($1) OR _old_rev_of = ANY($1)
-          ORDER BY COALESCE(_old_rev_of, id), _rev_date ASC`,
-        [ids]
-      ),
+      dalInstance
+        .getModel(WikiPage)
+        .filterWhere({})
+        .revisionPerDocument({ documentIds: ids })
+        .select('id', '_oldRevOf', '_revUser'),
       dalInstance.query(
         `SELECT page_id, stance, COUNT(*)::int AS count
            FROM page_signoffs
@@ -224,8 +222,8 @@ export async function listProposalPages(dalInstance: DataAccessLayer): Promise<P
         [ids]
       ),
     ]);
-    for (const row of creatorRows.rows as Array<{ page_id: string; user_id: string | null }>) {
-      if (row.user_id) creators.set(row.page_id, row.user_id);
+    for (const row of creatorRows) {
+      if (row._revUser) creators.set((row._oldRevOf ?? row.id) as string, row._revUser);
     }
     for (const row of positionRows.rows as Array<{ page_id: string; stance: string; count: number }>) {
       const counts = positions.get(row.page_id) ?? { support: 0, neutral: 0, oppose: 0 };

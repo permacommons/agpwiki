@@ -375,3 +375,27 @@ test('Forum moderation actions require forum moderator role', async () => {
     ForbiddenError
   );
 });
+
+test('Forum categories show the latest comment on a current, unattached thread', async () => {
+  const dal = await getDal();
+  const user = await createTestUser();
+  const base = `forum-latest-${Date.now()}`;
+  const make = (suffix: string) =>
+    createForumThread({ category: 'technology', title: `${base} ${suffix}`, body: 'Opening.', language: 'en' }, user.id);
+  const expected = await make('expected');
+  const reply = await createForumComment({ threadId: expected.id, body: 'Reply.', language: 'en' }, user.id);
+  const attached = await make('attached');
+  const deleted = await make('deleted');
+  await dal.query("UPDATE forum_threads SET attached_type = 'position', attached_id = gen_random_uuid() WHERE id = $1", [attached.id]);
+  await dal.query('UPDATE forum_threads SET _rev_deleted = true WHERE id = $1', [deleted.id]);
+  await dal.query(
+    "UPDATE forum_comments SET created_at = now() + interval '1 hour' WHERE thread_id = ANY($1)",
+    [[attached.id, deleted.id]]
+  );
+
+  const technology = (await listForumCategories(dal)).find(item => item.slug === 'technology');
+  assert.equal(technology?.latestPost?.threadId, expected.id);
+  assert.equal(technology?.latestPost?.commentId, reply.id);
+  assert.equal(technology?.latestPost?.category, 'technology');
+  assert.deepEqual(technology?.latestPost?.title, { en: `${base} expected` });
+});

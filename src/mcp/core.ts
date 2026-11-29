@@ -1520,7 +1520,7 @@ export const createMcpServer = (options: CreateMcpServerOptions = {}) => {
       const dal = await initializePostgreSQL();
       const userId = await requireAuthUserId(extra);
       const after = resolveStartCursor(args, () => cursorFromDate(new Date(0)));
-      const [{ notifications, hasMore }, unreadCount] = await Promise.all([
+      const [{ notifications, hasMore, cursor }, unreadCount] = await Promise.all([
         listSiteNotificationsAfter(dal, userId, {
           after,
           limit: args.limit ?? CHANGE_PAGE_MAX_LIMIT,
@@ -1541,7 +1541,7 @@ export const createMcpServer = (options: CreateMcpServerOptions = {}) => {
         })),
         unreadCount,
         hasMore,
-        cursor: encodeChangeCursor(notifications.at(-1)?.cursor ?? after),
+        cursor: encodeChangeCursor(cursor ?? after),
       };
     })
   );

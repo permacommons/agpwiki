@@ -1,9 +1,9 @@
 import type { DataAccessLayer } from 'rev-dal/lib/data-access-layer';
-import { type ChangeCursor, cursorTimeSql } from '../lib/change-cursor.js';
+import { type ChangeCursor, toCursorTime } from '../lib/change-cursor.js';
 import { NotFoundError } from '../lib/errors.js';
 import { isUuid } from '../lib/uuid.js';
+import type { UserInstance } from '../models/manifests/user.js';
 import Notification from '../models/notification.js';
-import User from '../models/user.js';
 
 export interface SiteNotification {
   id: string;
@@ -26,18 +26,6 @@ export interface SiteNotificationInput {
   excerpt?: string | null;
   jobId?: string | null;
 }
-
-const toSiteNotification = (row: Record<string, unknown>): SiteNotification => ({
-  id: row.id as string,
-  kind: row.kind as string,
-  actorUserId: (row.actor_user_id as string | null) ?? null,
-  actorName: (row.actor_name as string | null) ?? null,
-  url: row.url as string,
-  subject: row.subject as string,
-  excerpt: (row.excerpt as string | null) ?? null,
-  createdAt: row.created_at as Date,
-  readAt: (row.read_at as Date | null) ?? null,
-});
 
 const selectWithActor = async (query: ReturnType<typeof Notification.filterWhere>) => {
   const rows = await query.selectRelated({
@@ -135,38 +123,38 @@ export const markSiteNotificationsRead = async (dal: DataAccessLayer, userId: st
   return rowCount;
 };
 
-export interface SiteNotificationSince extends SiteNotification {
-  cursor: ChangeCursor;
-}
-
-/**
- * Someone's notifications after a cursor, oldest first. Stays in SQL because
- * every page, including the last, must return a cursor with Postgres's
- * microseconds; chronologicalFeed() returns no cursor for the last page.
- */
+/** Someone's notifications after a cursor, oldest first. */
 export const listSiteNotificationsAfter = async (
   dal: DataAccessLayer,
   userId: string,
   { after, limit, unreadOnly = false }: { after: ChangeCursor; limit: number; unreadOnly?: boolean }
 ) => {
-  const result = await dal.query(
-    `SELECT n.id, n.kind, n.actor_user_id, u.display_name AS actor_name, n.url, n.subject,
-            n.excerpt, n.created_at, n.read_at, ${cursorTimeSql('n.created_at')} AS cursor_time
-       FROM ${Notification.tableName} n
-       LEFT JOIN ${User.tableName} u ON u.id = n.actor_user_id
-      WHERE n.user_id = $1
-        AND (n.created_at, n.id) > ($2::timestamptz, $3::uuid)
-        AND ($4::boolean = false OR n.read_at IS NULL)
-      ORDER BY n.created_at, n.id
-      LIMIT $5`,
-    [userId, after.time, after.id, unreadOnly, limit + 1]
-  );
-  const rows = result.rows as Array<Record<string, unknown>>;
-  const notifications: SiteNotificationSince[] = rows.slice(0, limit).map(row => ({
-    ...toSiteNotification(row),
-    cursor: { time: row.cursor_time as string, id: row.id as string },
+  const page = await dal
+    .getModel(Notification)
+    .filterWhere({ userId, ...(unreadOnly ? { readAt: null } : {}) })
+    .getJoin({ actor: {} })
+    .chronologicalFeed({
+      cursorField: 'createdAt',
+      tieBreaker: 'id',
+      direction: 'ASC',
+      limit,
+      cursor: { timestamp: after.time, tieBreaker: after.id },
+    });
+  const notifications: SiteNotification[] = page.rows.map(row => ({
+    id: row.id as string,
+    kind: row.kind,
+    actorUserId: row.actorUserId ?? null,
+    actorName: (row.actor as UserInstance | null | undefined)?.displayName ?? null,
+    url: row.url,
+    subject: row.subject,
+    excerpt: row.excerpt ?? null,
+    createdAt: row.createdAt as Date,
+    readAt: row.readAt ?? null,
   }));
-  return { notifications, hasMore: rows.length > limit };
+  const cursor: ChangeCursor | null = page.lastCursor
+    ? { time: toCursorTime(page.lastCursor.timestamp), id: page.lastCursor.tieBreaker }
+    : null;
+  return { notifications, hasMore: page.hasMore, cursor };
 };
 
 /** Mark some of someone's notifications as read; IDs that are not theirs are skipped. */

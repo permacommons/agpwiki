@@ -31,7 +31,6 @@ const notificationManifest = {
   relations: [
     {
       name: 'actor',
-      targetTable: 'users',
       target: referenceUser,
       sourceKey: 'actorUserId',
       targetKey: 'id',
