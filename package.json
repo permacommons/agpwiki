@@ -32,7 +32,7 @@
   },
   "dependencies": {
     "@citeproc-rs/wasm": "^0.2.0",
-    "@modelcontextprotocol/sdk": "^1.0.0",
+    "@modelcontextprotocol/sdk": "^1.32.0",
     "altcha-lib": "^1.4.1",
     "cldr": "^8.0.0",
     "config": "^4.1.1",
