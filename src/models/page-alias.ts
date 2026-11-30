@@ -6,7 +6,7 @@ const pageAliasStaticMethods = defineStaticMethods(pageAliasManifest, {
     return this.filterWhere({ slug }).first();
   },
   async listByPageId(this: PageAliasModel, pageId: string) {
-    return this.filterWhere({ pageId }).orderBy('created_at');
+    return this.filterWhere({ pageId }).orderBy('createdAt');
   },
 });
 
