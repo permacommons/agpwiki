@@ -2,6 +2,7 @@ import dal from 'rev-dal';
 import type { ManifestInstance, ManifestModel } from 'rev-dal/lib/create-model';
 import { referenceModel } from 'rev-dal/lib/model-handle';
 import type { ModelManifest } from 'rev-dal/lib/model-manifest';
+import { referenceForumComment } from './forum-comment.js';
 
 const { mlString, types } = dal;
 
@@ -28,7 +29,19 @@ const forumThreadManifest = {
     createdAt: 'created_at',
     updatedAt: 'updated_at',
   },
-  relations: [] as const,
+  relations: [
+    {
+      name: 'comments',
+      target: referenceForumComment,
+      sourceKey: 'id',
+      targetKey: 'threadId',
+      cardinality: 'many',
+    },
+  ] as const,
+  expressions: {
+    commentCount: types.count('comments'),
+    latestCommentAt: types.max('comments', 'createdAt'),
+  },
 } as const satisfies ModelManifest;
 
 export type ForumThreadInstance = ManifestInstance<typeof forumThreadManifest>;

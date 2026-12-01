@@ -232,15 +232,12 @@ export const suggestMentionUsernames = async (dal: DataAccessLayer, typed: strin
   const prefix = normalizeUsername(typed);
   if (!prefix || prefix.includes('@')) return [];
   const pattern = `${prefix.replace(/[\\%_]/g, char => `\\${char}`)}%`;
-  const result = await dal.query(
-    `SELECT username, display_name FROM users
-      WHERE username LIKE $1 AND blocked_at IS NULL AND email_verified_at IS NOT NULL
-      ORDER BY username = $2 DESC, length(username), username
-      LIMIT $3`,
-    [pattern, prefix, MENTION_SUGGESTION_LIMIT]
-  );
-  return (result.rows as Array<{ username: string; display_name: string }>).map(row => ({
-    username: row.username,
-    name: row.display_name,
-  }));
+  const u = dal.sql.table(User, 'u');
+  const rows = await dal.sql<{ username: string; name: string }>`
+    SELECT ${u.col('username')} AS username, ${u.col('displayName')} AS name FROM ${u}
+     WHERE ${u.col('username')} LIKE ${pattern}
+       AND ${u.col('blockedAt')} IS NULL AND ${u.col('emailVerifiedAt')} IS NOT NULL
+     ORDER BY ${u.col('username')} = ${prefix} DESC, length(${u.col('username')}), ${u.col('username')}
+     LIMIT ${MENTION_SUGGESTION_LIMIT}`.label('mentions.suggest');
+  return rows;
 };

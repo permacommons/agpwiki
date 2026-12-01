@@ -63,6 +63,12 @@ export const articleSlugExclusions = [
 
 // Only internal identifiers and registered prefixes enter this SQL fragment;
 // user-provided addresses and namespaces remain query parameters.
+/**
+ * pageNamespaceSql() split around each use of the column, for building the
+ * same expression from a column reference rather than a column name.
+ */
+export const pageNamespaceSqlParts = () => pageNamespaceSql('slug_').split('slug_');
+
 export const pageNamespaceSql = (column = 'slug') => {
   if (!/^(?:[a-z_]+\.)?[a-z_]+$/.test(column)) throw new Error('Invalid SQL column');
   const reserved = [...reservedSlugs].map(prefix => `'${prefix.replaceAll("'", "''")}'`).join(', ');
