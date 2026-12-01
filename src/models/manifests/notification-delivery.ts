@@ -14,7 +14,7 @@ const notificationDeliveryManifest = {
     userId: types.string().uuid(4).required(),
     channel: types.string().max(32).required(),
     status: types.string().max(32).required(),
-    attemptedAt: types.date().default(() => new Date()),
+    attemptedAt: types.date().default(() => new Date()).notNull(),
     error: types.string(),
   },
   camelToSnake: {

@@ -2,7 +2,6 @@ import type { DataAccessLayer } from 'rev-dal/lib/data-access-layer';
 import { type ChangeCursor, toCursorTime } from '../lib/change-cursor.js';
 import { NotFoundError } from '../lib/errors.js';
 import { isUuid } from '../lib/uuid.js';
-import type { UserInstance } from '../models/manifests/user.js';
 import Notification from '../models/notification.js';
 
 export interface SiteNotification {
@@ -34,14 +33,14 @@ const selectWithActor = async (query: ReturnType<typeof Notification.filterWhere
   });
   return rows.map(
     ({ actor, ...row }): SiteNotification => ({
-      id: row.id as string,
+      id: row.id,
       kind: row.kind,
       actorUserId: row.actorUserId ?? null,
       actorName: actor?.displayName ?? null,
       url: row.url,
       subject: row.subject,
       excerpt: row.excerpt ?? null,
-      createdAt: row.createdAt as Date,
+      createdAt: row.createdAt,
       readAt: row.readAt ?? null,
     })
   );
@@ -63,7 +62,7 @@ export const createSiteNotification = async (
     excerpt: input.excerpt ?? null,
     jobId: input.jobId ?? null,
   });
-  return notification.id as string;
+  return notification.id;
 };
 
 export const countUnreadNotifications = (dal: DataAccessLayer, userId: string) =>
@@ -132,7 +131,7 @@ export const listSiteNotificationsAfter = async (
   const page = await dal
     .getModel(Notification)
     .filterWhere({ userId, ...(unreadOnly ? { readAt: null } : {}) })
-    .getJoin({ actor: {} })
+    .getJoin({ actor: { fields: ['displayName'] } })
     .chronologicalFeed({
       cursorField: 'createdAt',
       tieBreaker: 'id',
@@ -141,14 +140,14 @@ export const listSiteNotificationsAfter = async (
       cursor: { timestamp: after.time, tieBreaker: after.id },
     });
   const notifications: SiteNotification[] = page.rows.map(row => ({
-    id: row.id as string,
+    id: row.id,
     kind: row.kind,
     actorUserId: row.actorUserId ?? null,
-    actorName: (row.actor as UserInstance | null | undefined)?.displayName ?? null,
+    actorName: row.actor?.displayName ?? null,
     url: row.url,
     subject: row.subject,
     excerpt: row.excerpt ?? null,
-    createdAt: row.createdAt as Date,
+    createdAt: row.createdAt,
     readAt: row.readAt ?? null,
   }));
   const cursor: ChangeCursor | null = page.lastCursor

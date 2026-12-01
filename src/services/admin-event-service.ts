@@ -29,7 +29,7 @@ export interface AdminEventResult {
   targetId: string | null | undefined;
   targetRevId: string | null | undefined;
   details: Record<string, unknown> | null | undefined;
-  createdAt: Date | null | undefined;
+  createdAt: Date;
 }
 
 export const recordAdminEvent = async (
@@ -55,7 +55,7 @@ export const recordAdminEvent = async (
     targetId: event.targetId ?? null,
     targetRevId: event.targetRevId ?? null,
     details: event.details ?? null,
-    createdAt: event.createdAt ?? null,
+    createdAt: event.createdAt,
   };
 };
 

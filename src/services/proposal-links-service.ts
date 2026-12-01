@@ -9,6 +9,7 @@ import {
   readProposalLinks,
   readProposalStatus,
 } from '../lib/proposal-status.js';
+import WikiPage from '../models/wiki-page.js';
 import { assertCanEditWikiPage } from './page-protection-service.js';
 import { assertExpectedRevision, saveWithExpectedRevision } from './revision-precondition.js';
 import { ensureNonEmptyString, normalizeSlugInput } from './validation.js';
@@ -139,18 +140,13 @@ export async function listProposalParts(
   dalInstance: DataAccessLayer,
   parentId: string
 ): Promise<ProposalPart[]> {
-  const result = await dalInstance.query(
-    `SELECT slug, title, properties FROM pages
-      WHERE _old_rev_of IS NULL AND _rev_deleted = false
-        AND properties->'proposal'->>'parentId' = $1
-      ORDER BY slug`,
-    [parentId]
-  );
-  return (
-    result.rows as Array<{ slug: string; title: Record<string, string> | null; properties: unknown }>
-  ).map(row => ({
-    slug: row.slug,
-    title: row.title,
-    status: readProposalStatus(row.properties)?.status ?? null,
+  const pages = await dalInstance.getModel(WikiPage)
+    .filterWhere({ proposalParentId: parentId })
+    .orderBy('slug')
+    .select('slug', 'title', 'properties');
+  return pages.map(page => ({
+    slug: page.slug,
+    title: page.title ?? null,
+    status: readProposalStatus(page.properties)?.status ?? null,
   }));
 }

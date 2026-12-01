@@ -948,17 +948,11 @@ export interface MissingWikidataPage {
 export async function listPagesMissingWikidata(
   dalInstance: DataAccessLayer
 ): Promise<MissingWikidataPage[]> {
-  const result = await dalInstance.query(
-    `SELECT slug, title FROM pages
-      WHERE _old_rev_of IS NULL AND _rev_deleted = false
-        AND ${pageNamespaceSql()} = 'article'
-        AND (properties->>'wikidata') IS NULL
-      ORDER BY slug`
-  );
-  return (result.rows as Array<{ slug: string; title: Record<string, string> | null }>).map(row => ({
-    slug: row.slug,
-    title: row.title,
-  }));
+  const pages = await dalInstance.getModel(WikiPage)
+    .filterWhere({ namespace: 'article', wikidataId: null })
+    .orderBy('slug')
+    .select('slug', 'title');
+  return pages.map(page => ({ slug: page.slug, title: page.title ?? null }));
 }
 
 export async function listWikiPageResources(

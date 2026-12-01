@@ -65,39 +65,50 @@ interface ThreadRow {
   latest_activity_at: Date | null;
 }
 
-const scopeFilter = (scope: DiscussionScope, params: unknown[]) => {
-  if ('pageSlugs' in scope) {
-    params.push(scope.pageSlugs, PAGE_FORUM_CATEGORIES);
-    return `t.page_slug = ANY($${params.length - 1}) AND t.category = ANY($${params.length})`;
-  }
-  if ('postSlugs' in scope) {
-    params.push(scope.postSlugs);
-    return `t.page_slug = ANY($${params.length}) AND t.category = 'blog'`;
-  }
-  params.push(scope.category);
-  return `t.category = $${params.length} AND t.page_slug IS NULL`;
-};
-
 // Threads attached to something else (replies to a position) are shown with
 // what they belong to, not as threads of their own.
-const listThreadRows = async (dalInstance: DataAccessLayer, scope: DiscussionScope) => {
-  const params: unknown[] = [];
-  const filter = scopeFilter(scope, params);
-  const result = await dalInstance.query(
-    `SELECT t.id, t.category, t.page_slug, t.title, t.canonical_language, t.pinned, t.created_at,
-            COUNT(c.id)::int AS comment_count,
-            GREATEST(t.created_at, COALESCE(MAX(c.created_at), t.created_at)) AS latest_activity_at
-       FROM ${ForumThread.tableName} t
-       LEFT JOIN ${ForumComment.tableName} c
-         ON c.thread_id = t.id AND c._old_rev_of IS NULL AND c._rev_deleted = false
-      WHERE t._old_rev_of IS NULL AND t._rev_deleted = false
-        AND t.attached_type IS NULL
-        AND ${filter}
-      GROUP BY t.id
-      ORDER BY t.pinned DESC, latest_activity_at DESC, t.id`,
-    params
+const listThreadRows = async (dalInstance: DataAccessLayer, scope: DiscussionScope): Promise<ThreadRow[]> => {
+  const Threads = dalInstance.getModel(ForumThread);
+  let filter: Parameters<typeof Threads.filterWhere>[0];
+  if ('category' in scope) filter = { category: scope.category, pageSlug: null };
+  else {
+    const [firstSlug, ...otherSlugs] = 'pageSlugs' in scope ? scope.pageSlugs : scope.postSlugs;
+    if (firstSlug === undefined) return [];
+    const [firstCategory, ...otherCategories] = PAGE_FORUM_CATEGORIES;
+    filter =
+      'postSlugs' in scope
+        ? { pageSlug: Threads.ops.in([firstSlug, ...otherSlugs]), category: 'blog' }
+        : {
+            pageSlug: Threads.ops.in([firstSlug, ...otherSlugs]),
+            category: Threads.ops.in([firstCategory as string, ...otherCategories]),
+          };
+  }
+  const threads = await Threads.filterWhere({ attachedType: null, ...filter }).select(
+    'id', 'category', 'pageSlug', 'title', 'canonicalLanguage', 'pinned', 'createdAt',
+    'commentCount', 'latestCommentAt'
   );
-  return result.rows as unknown as ThreadRow[];
+  const rows = threads.map(thread => {
+    const createdAt = thread.createdAt ?? null;
+    const latest = thread.latestCommentAt;
+    return {
+      id: thread.id,
+      category: thread.category,
+      page_slug: thread.pageSlug ?? null,
+      title: thread.title ?? null,
+      canonical_language: thread.canonicalLanguage ?? null,
+      pinned: thread.pinned ?? null,
+      created_at: createdAt,
+      comment_count: thread.commentCount,
+      latest_activity_at: latest && createdAt && latest > createdAt ? latest : (createdAt ?? latest),
+    };
+  });
+  const time = (date: Date | null) => date?.getTime() ?? Number.NEGATIVE_INFINITY;
+  return rows.sort(
+    (a, b) =>
+      (b.pinned ?? 0) - (a.pinned ?? 0) ||
+      time(b.latest_activity_at) - time(a.latest_activity_at) ||
+      (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+  );
 };
 
 /**

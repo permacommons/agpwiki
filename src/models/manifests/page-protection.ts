@@ -11,10 +11,10 @@ const pageProtectionManifest = {
   schema: {
     id: types.string().uuid(4),
     pageId: types.string().uuid(4).required(),
-    protectedAt: types.date().default(() => new Date()),
+    protectedAt: types.date().default(() => new Date()).notNull(),
     protectedBy: types.string().uuid(4),
     reason: types.string(),
-    level: types.string().max(16).default('admins'),
+    level: types.string().max(16).default('admins').notNull(),
   },
   camelToSnake: {
     pageId: 'page_id',

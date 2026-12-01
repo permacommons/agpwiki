@@ -32,15 +32,12 @@ export const listPageFollowerUserIds = async (dalInstance: DataAccessLayer, page
 
 /** The pages someone follows, newest first, with their current address and title. */
 export const listFollowedPages = async (dalInstance: DataAccessLayer, userId: string): Promise<FollowedPage[]> => {
-  const result = await dalInstance.query(
-    `SELECT s.page_id, p.slug, p.title, s.subscribed_at
-       FROM page_subscriptions s
-       JOIN pages p ON p.id = s.page_id AND p._old_rev_of IS NULL AND p._rev_deleted = false
-      WHERE s.user_id = $1
-      ORDER BY s.subscribed_at DESC`,
-    [userId]
+  const subscriptions = await dalInstance.getModel(PageSubscription)
+    .filterWhere({ userId })
+    .getJoin({ page: { fields: ['slug', 'title'] } })
+    .orderBy('subscribedAt', 'DESC');
+  // A subscription to a deleted page has no current page to join.
+  return subscriptions.flatMap(({ pageId, page, subscribedAt }) =>
+    page ? [{ pageId, slug: page.slug, title: page.title ?? null, subscribedAt }] : []
   );
-  return (
-    result.rows as Array<{ page_id: string; slug: string; title: Record<string, string> | null; subscribed_at: Date }>
-  ).map(row => ({ pageId: row.page_id, slug: row.slug, title: row.title, subscribedAt: row.subscribed_at }));
 };

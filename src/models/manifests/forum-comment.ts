@@ -14,10 +14,10 @@ const forumCommentManifest = {
     threadId: types.string().uuid(4).required(),
     // The top-level comment this one replies to; replies go one level deep.
     parentId: types.string().uuid(4),
-    body: mlString.getHTMLSchema({ maxLength: 20000 }),
+    body: mlString.getHTMLSchema({ maxLength: 20000 }).notNull(),
     canonicalLanguage: types.string().max(8),
     // Posted by an agent without its operator reading the text first.
-    agentAuthored: types.boolean().default(false),
+    agentAuthored: types.boolean().default(false).notNull(),
     agentName: types.string().max(100),
     createdAt: types.date().default(() => new Date()),
     updatedAt: types.date().default(() => new Date()),

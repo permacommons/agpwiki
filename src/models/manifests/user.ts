@@ -15,7 +15,7 @@ const userManifest = {
     email: types.string().max(254).required(),
     passwordHash: types.string().max(255).required(),
     createdAt: types.date().default(() => new Date()),
-    notificationPreferences: types.object().default(() => ({})),
+    notificationPreferences: types.object().default(() => ({})).notNull(),
     emailVerifiedAt: types.date(),
     blockedAt: types.date(),
     blockedBy: types.string().uuid(4),
