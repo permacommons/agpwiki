@@ -16,7 +16,7 @@ const adminEventManifest = {
     targetId: types.string().uuid(4),
     targetRevId: types.string().uuid(4),
     details: types.object(),
-    createdAt: types.date().default(() => new Date()),
+    createdAt: types.date().default(() => new Date()).notNull(),
   },
   camelToSnake: {
     eventType: 'event_type',

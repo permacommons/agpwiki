@@ -13,7 +13,7 @@ const experiencedEditorOverrideManifest = {
     status: types.string().max(16).required(),
     reason: types.string(),
     decidedBy: types.string().uuid(4),
-    decidedAt: types.date().default(() => new Date()),
+    decidedAt: types.date().default(() => new Date()).notNull(),
   },
   camelToSnake: {
     userId: 'user_id',

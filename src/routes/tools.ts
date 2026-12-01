@@ -388,7 +388,7 @@ const renderAdminEventList = (
     return {
       primaryLabel,
       primaryHref: target ? `/${encodeURIComponent(target.slug)}` : undefined,
-      dateLabel: formatDateUTC(event.createdAt ?? new Date()),
+      dateLabel: formatDateUTC(event.createdAt),
       summary:
         event.details && typeof event.details.reason === 'string' && event.details.reason
           ? event.details.reason

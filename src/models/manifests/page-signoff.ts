@@ -16,7 +16,7 @@ const pageSignoffManifest = {
     stance: types.string().max(16).required(),
     comment: types.string(),
     commentLanguage: types.string().max(8),
-    signedAt: types.date().default(() => new Date()),
+    signedAt: types.date().default(() => new Date()).notNull(),
     withdrawnAt: types.date(),
   },
   camelToSnake: {

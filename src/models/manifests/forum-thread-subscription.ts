@@ -12,7 +12,7 @@ const forumThreadSubscriptionManifest = {
     id: types.string().uuid(4),
     threadId: types.string().uuid(4).required(),
     userId: types.string().uuid(4).required(),
-    subscribedAt: types.date().default(() => new Date()),
+    subscribedAt: types.date().default(() => new Date()).notNull(),
     unsubscribedAt: types.date(),
   },
   camelToSnake: {

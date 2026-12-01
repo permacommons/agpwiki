@@ -58,7 +58,7 @@ export const getRecentPageChecks = async (dalInstance: DalInstance, limit: numbe
   LIMIT $1`;
   const result = await dalInstance.query(sql, [normalizedLimit]);
   return result.rows.map(row => ({
-    id: row.id as string,
+    id: row.id,
     pageId: row.page_id as string,
     slug: row.slug as string,
     title: (row.title ?? null) as Record<string, string> | null,

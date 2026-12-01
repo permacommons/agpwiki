@@ -72,16 +72,16 @@ export const claimPendingNotificationJobs = async (
     lockToken,
     jobs: rows.map(
       (row): NotificationJobRecord => ({
-        id: row.id as string,
+        id: row.id,
         type: row.type,
         payload: (row.payload as Record<string, unknown> | null) ?? {},
         status: row.status as NotificationJobStatus,
-        availableAt: row.availableAt as Date,
+        availableAt: row.availableAt,
         lockedAt: row.lockedAt ?? null,
         lockToken: row.lockToken ?? null,
         attemptCount: Number(row.attemptCount) || 0,
         lastError: row.lastError ?? null,
-        createdAt: row.createdAt as Date,
+        createdAt: row.createdAt,
         processedAt: row.processedAt ?? null,
       })
     ),

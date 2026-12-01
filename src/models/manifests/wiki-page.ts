@@ -16,7 +16,7 @@ const wikiPageManifest = {
     body: mlString.getHTMLSchema({ maxLength: 50000 }),
     canonicalLanguage: types.string().max(8),
     properties: types.object(),
-    bodyEditCounts: types.object(),
+    bodyEditCounts: types.object().notNull(),
     createdAt: types.date().default(() => new Date()),
     updatedAt: types.date().default(() => new Date()),
   },

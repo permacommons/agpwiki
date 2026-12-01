@@ -356,8 +356,8 @@ export const listForumCategories = async (
             [
               thread.category,
               {
-                id: thread.id as string,
-                threadId: thread.id as string,
+                id: thread.id,
+                threadId: thread.id,
                 category: thread.category,
                 pageSlug: thread.pageSlug ?? null,
                 commentId: id as string,

@@ -33,14 +33,14 @@ const selectWithActor = async (query: ReturnType<typeof Notification.filterWhere
   });
   return rows.map(
     ({ actor, ...row }): SiteNotification => ({
-      id: row.id as string,
+      id: row.id,
       kind: row.kind,
       actorUserId: row.actorUserId ?? null,
       actorName: actor?.displayName ?? null,
       url: row.url,
       subject: row.subject,
       excerpt: row.excerpt ?? null,
-      createdAt: row.createdAt as Date,
+      createdAt: row.createdAt,
       readAt: row.readAt ?? null,
     })
   );
@@ -62,7 +62,7 @@ export const createSiteNotification = async (
     excerpt: input.excerpt ?? null,
     jobId: input.jobId ?? null,
   });
-  return notification.id as string;
+  return notification.id;
 };
 
 export const countUnreadNotifications = (dal: DataAccessLayer, userId: string) =>
@@ -147,7 +147,7 @@ export const listSiteNotificationsAfter = async (
     url: row.url,
     subject: row.subject,
     excerpt: row.excerpt ?? null,
-    createdAt: row.createdAt as Date,
+    createdAt: row.createdAt,
     readAt: row.readAt ?? null,
   }));
   const cursor: ChangeCursor | null = page.lastCursor

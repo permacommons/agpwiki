@@ -18,7 +18,7 @@ const notificationManifest = {
     subject: types.string().required(),
     excerpt: types.string(),
     jobId: types.string().uuid(4),
-    createdAt: types.date().default(() => new Date()),
+    createdAt: types.date().default(() => new Date()).notNull(),
     readAt: types.date(),
   },
   camelToSnake: {
