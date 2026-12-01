@@ -27,7 +27,19 @@ queries belong in `src/services/`; pure extraction and format validation stay
 in `src/lib/`.
 
 Prefer typed rev-dal operations and avoid raw SQL where the DAL can express
-the query with equivalent behavior and performance. When raw SQL is required
+the query with equivalent behavior and performance:
+
+- Declare a value derived from a row's own columns (a key inside
+  `properties`, the page namespace) as an expression field in the manifest,
+  and use it by name in builder queries.
+- Declare per-row counts and extremes over a to-many relation as relation
+  aggregates (`types.count()`, `types.max()`, ...).
+- Write queries the builder cannot express with `dal.sql`, not
+  `dal.query()`. Reference tables and columns through `dal.sql.table()`, use
+  `current()` for the revision guard, and interpolate values, which are
+  always bound as parameters.
+
+See "When to use SQL" in rev-dal's `docs/queries.md`. When none of these fit
 and a reusable DAL abstraction is justified, check for an existing issue in
 https://github.com/permacommons/rev-dal/issues and open one if the gap is
 untracked. Include the concrete use case and the behavior the abstraction
