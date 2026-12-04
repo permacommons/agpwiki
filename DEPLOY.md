@@ -282,6 +282,38 @@ npm run dump-public-data
 
 This writes a redacted content-only archive to `public/downloads/dumps/`.
 
+## Page view statistics
+
+The web app counts page views in memory and writes them to the database
+every minute. Shortly after midnight UTC it closes the previous day and
+writes that day's CSV file, and at the end of a month the month's file, to
+`public/downloads/pageviews/` (config `pageViews.downloadPath`), served at
+`/static/downloads/pageviews/`. The MCP process counts `wiki_readPage`
+reads the same way. Set `pageViews.enabled: false` to turn counting off.
+
+Countries come from the client address, so Express must see the visitor's
+address and not nginx's. Behind the nginx configuration above, set
+`server.trustProxy` to `'loopback'`. Otherwise every view, and every
+rate-limit bucket, gets the proxy's address.
+
+The country database is DB-IP's free country file, kept at
+`var/geo/dbip-country-lite.mmdb` (config `pageViews.countryDatabasePath`).
+Download it once, then refresh it monthly:
+
+```bash
+npm run update-country-db
+```
+
+For example, from cron on the 3rd of each month:
+
+```
+17 4 3 * * cd /srv/agpwiki && npm run -s update-country-db
+```
+
+The running app picks up the new file without a restart. Without the
+file, every country counts as unknown. DB-IP's licence (CC BY 4.0) asks
+for credit, which the statistics pages show.
+
 ## Smoke checks
 
 - `GET /health` returns `{"status":"ok"}`

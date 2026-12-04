@@ -33,6 +33,7 @@ import {
   PAGE_CHECK_TYPES,
   type PageCheckType,
 } from '../lib/page-checks.js';
+import type { PageViewKind } from '../lib/page-views.js';
 import { PROPOSAL_STATUSES } from '../lib/proposal-status.js';
 import {
   ARTICLE_ISSUE_KINDS,
@@ -130,6 +131,13 @@ import {
   rollbackWikiPage,
 } from '../services/page-revert-service.js';
 import { isSignoffPageSlug, listActivePageSignoffs } from '../services/page-signoff-service.js';
+import { recordAgentRead } from '../services/page-view-service.js';
+import {
+  listTopPages,
+  PAGE_VIEW_GROUPINGS,
+  type PageViewGrouping,
+  readPageViewStats,
+} from '../services/page-view-stats-service.js';
 import { listPositionReplies, replyToPosition } from '../services/position-reply-service.js';
 import { setProposalLinks } from '../services/proposal-links-service.js';
 import { setProposalStatus } from '../services/proposal-status-service.js';
@@ -1645,6 +1653,58 @@ export const createMcpServer = (options: CreateMcpServerOptions = {}) => {
   );
 
   server.registerTool(
+    'stats_pageViews',
+    {
+      title: 'Read Page View Statistics',
+      description:
+        'How often one wiki page was read by people, from Agpedia\'s anonymous page view counts: views per UTC day, or by country, device, source (search, website, ad, internal, none), language or signed-in state, for a range of days (default: the last 30, at most 366). Also returns the total views and agentReads, the reads through MCP, counted apart. Countries with fewer than 10 views of the page in the range are only given as one total, otherCountries. Drafts have no published statistics.',
+      annotations: readOnlyToolAnnotations,
+      inputSchema: {
+        slug: pageSlugSchema,
+        from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe('First UTC day, YYYY-MM-DD.'),
+        to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe('Last UTC day, YYYY-MM-DD. Default: today.'),
+        groupBy: z.enum([...PAGE_VIEW_GROUPINGS] as [string, ...string[]]).optional(),
+      },
+    },
+    withToolErrorHandling(withPageIds(['slug'], async args => {
+      const dal = await initializePostgreSQL();
+      return readPageViewStats(dal, {
+        slug: args.slug,
+        from: args.from,
+        to: args.to,
+        groupBy: args.groupBy as PageViewGrouping | undefined,
+      });
+    }))
+  );
+
+  server.registerTool(
+    'stats_topPages',
+    {
+      title: 'List Most Read Pages',
+      description:
+        'The most read published wiki pages for a range of UTC days (default: the last 30, at most 366), from Agpedia\'s anonymous page view counts, optionally of one kind (home, article, contributor: help, policy, proposal and profile pages) or in one country (ISO 3166 code such as "DE"). Within one country, a page with fewer than 10 views is given as fewerThan: 10 instead of a number. Drafts are never listed.',
+      annotations: readOnlyToolAnnotations,
+      inputSchema: {
+        from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe('First UTC day, YYYY-MM-DD.'),
+        to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe('Last UTC day, YYYY-MM-DD. Default: today.'),
+        kind: z.enum(['home', 'article', 'contributor']).optional(),
+        country: z.string().regex(/^[A-Z]{2}$/).optional(),
+        limit: z.number().int().min(1).max(100).optional(),
+      },
+    },
+    withToolErrorHandling(async args => {
+      const dal = await initializePostgreSQL();
+      return listTopPages(dal, {
+        from: args.from,
+        to: args.to,
+        kind: args.kind as PageViewKind | undefined,
+        country: args.country,
+        limit: args.limit ?? 20,
+      });
+    })
+  );
+
+  server.registerTool(
     'wiki_readPage',
     {
       title: 'Read Wiki Page',
@@ -1658,6 +1718,7 @@ export const createMcpServer = (options: CreateMcpServerOptions = {}) => {
     withToolErrorHandling(withPageIds(['slug'], async (args, extra) => {
       const dal = await initializePostgreSQL();
       const payload = selectPayloadLanguage(await readWikiPage(dal, args.slug), args.lang, args.slug);
+      recordAgentRead({ pageId: payload.id, lang: payload.selectedLanguage ?? ALL_LANGUAGES, at: new Date() });
       const editability = await getWikiPageEditability(
         dal,
         { id: payload.id, slug: payload.slug },
