@@ -1,6 +1,7 @@
 {
   site: {
     name: 'Agpedia',
+    "description": "Agpedia: Un’enciclopedia con cui pensare. Ricerche condotte con l’IA. Una comunità che ne cura i contenuti. Valori condivisi alla base.",
   },
   nav: {
     "contribute": "Contribuisci",
@@ -186,6 +187,8 @@
     "wikidata": "Wikidata:",
   },
   language: {
+    "alsoAvailable": "Questa pagina è disponibile anche in {{language}}.",
+    "notTranslated": "Questa pagina non è ancora disponibile in {{language}}, quindi è mostrata in {{shownLanguage}}.",
     selector: 'Lingua',
     available: 'Disponibile in',
   },

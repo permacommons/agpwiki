@@ -1,6 +1,7 @@
 {
   site: {
     name: 'Agpedia',
+    "description": "Agpedia: ভাবনার সঙ্গী এক বিশ্বকোষ। এআইয়ের সহায়তায় গবেষণা। সম্প্রদায়ের তত্ত্বাবধানে। অভিন্ন মূল্যবোধের ভিত্তিতে।",
   },
   nav: {
     "contribute": "অবদান রাখুন",
@@ -187,6 +188,8 @@
     "wikidata": "উইকিউপাত্ত:",
   },
   language: {
+    "alsoAvailable": "এই পৃষ্ঠাটি {{language}} ভাষাতেও পাওয়া যায়।",
+    "notTranslated": "এই পৃষ্ঠাটি এখনও {{language}} ভাষায় নেই, তাই এটি {{shownLanguage}} ভাষায় দেখানো হচ্ছে।",
     selector: 'ভাষা',
     available: 'উপলব্ধ ভাষা',
   },

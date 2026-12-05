@@ -1,6 +1,7 @@
 {
   site: {
     name: 'Agpedia',
+    "description": "Agpedia: Uma enciclopédia para pensar. Investigada com IA. Acompanhada por uma comunidade. Assente em valores partilhados.",
   },
   nav: {
     "contribute": "Contribuir",
@@ -186,6 +187,8 @@
     "wikidata": "Wikidata:",
   },
   language: {
+    "alsoAvailable": "Esta página também está disponível em {{language}}.",
+    "notTranslated": "Esta página ainda não está disponível em {{language}}, por isso é apresentada em {{shownLanguage}}.",
     selector: 'Idioma',
     available: 'Disponível em',
   },

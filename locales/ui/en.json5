@@ -221,7 +221,8 @@
    }
   */
   "site": {
-    "name": "Agpedia"
+    "name": "Agpedia",
+    "description": "Agpedia: An encyclopedia to think with. Researched with AI. Overseen by a community. Grounded in shared values."
   },
   "nav": {
     "home": "Agpedia",
@@ -443,7 +444,9 @@
   },
   "language": {
     "selector": "Language",
-    "available": "Available in"
+    "available": "Available in",
+    "alsoAvailable": "This page is also available in {{language}}.",
+    "notTranslated": "This page is not available in {{language}} yet, so it is shown in {{shownLanguage}}."
   },
   "common": {
     "dismiss": "Dismiss",

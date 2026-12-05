@@ -1,6 +1,7 @@
 {
   site: {
     name: 'Agpedia',
+    "description": "Agpedia: Enciklopedija za razmišljanje. Raziskano s pomočjo umetne inteligence. Pod nadzorom skupnosti. Utemeljeno na skupnih vrednotah.",
   },
   nav: {
     "contribute": "Prispevajte",
@@ -187,6 +188,8 @@
     "wikidata": "Wikipodatki:",
   },
   language: {
+    "alsoAvailable": "Ta stran je na voljo tudi v jeziku: {{language}}.",
+    "notTranslated": "Ta stran še ni na voljo v jeziku: {{language}}. Prikazana je v jeziku: {{shownLanguage}}.",
     selector: 'Jezik',
     available: 'Na voljo v',
   },

@@ -4784,3 +4784,21 @@ a.mention:focus-visible {
   color: var(--muted);
   font-size: .875rem;
 }
+
+/* The offer of a translation the reader's browser prefers, and the note
+   shown when a language address has no translation yet. */
+.language-notice {
+  margin: 0 0 1.25rem;
+  padding: 0.55rem 0.85rem;
+  background: var(--tint);
+  border: 1px solid var(--tint-rule);
+  font-family: 'IBM Plex Sans', sans-serif;
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+.language-notice a {
+  font-weight: 600;
+}
+.home-welcome-markdown .language-notice {
+  margin-bottom: 1rem;
+}

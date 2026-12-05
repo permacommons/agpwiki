@@ -1,6 +1,7 @@
 {
   site: {
     name: 'Agpedia',
+    "description": "Agpedia: Encyklopedia, z którą można myśleć. Badania z pomocą AI. Pod opieką społeczności. Na gruncie wspólnych wartości.",
   },
   nav: {
     "contribute": "Wnieś swój wkład",
@@ -186,6 +187,8 @@
     "wikidata": "Wikidane:",
   },
   language: {
+    "alsoAvailable": "Ta strona jest dostępna także w języku: {{language}}.",
+    "notTranslated": "Ta strona nie jest jeszcze dostępna w języku: {{language}}. Wyświetlana jest w języku: {{shownLanguage}}.",
     selector: 'Język',
     available: 'Dostępne w',
   },

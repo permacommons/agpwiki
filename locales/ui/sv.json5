@@ -1,6 +1,7 @@
 {
   site: {
     name: 'Agpedia',
+    "description": "Agpedia: Ett uppslagsverk att tänka med. Efterforskat med AI. Med en gemenskap som tar ansvar. Grundat på gemensamma värderingar.",
   },
   nav: {
     "contribute": "Bidra",
@@ -187,6 +188,8 @@
     "wikidata": "Wikidata:",
   },
   language: {
+    "alsoAvailable": "Den här sidan finns även på {{language}}.",
+    "notTranslated": "Den här sidan finns inte på {{language}} ännu, så den visas på {{shownLanguage}}.",
     selector: 'Språk',
     available: 'Tillgänglig på',
   },

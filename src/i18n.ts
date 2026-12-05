@@ -8,10 +8,18 @@ import JSON5 from 'json5';
 import { getLanguageOptions } from '../locales/cldr.js';
 import { SUPPORTED_LOCALES } from '../locales/languages.js';
 
+// Pages under /<locale>/ set res.locals.languagePrefix before detection runs,
+// and that language wins over the cookie and the browser's preferences.
+const languageDetector = new i18nextMiddleware.LanguageDetector();
+languageDetector.addDetector({
+  name: 'languagePrefix',
+  lookup: (_req, res) => (res as { locals?: { languagePrefix?: string } } | undefined)?.locals?.languagePrefix,
+});
+
 export async function initializeI18n(): Promise<void> {
   await i18next
     .use(Backend)
-    .use(i18nextMiddleware.LanguageDetector)
+    .use(languageDetector)
     .init({
       fallbackLng: 'en',
       supportedLngs: [...SUPPORTED_LOCALES],
@@ -21,10 +29,11 @@ export async function initializeI18n(): Promise<void> {
         parse: JSON5.parse,
       },
       detection: {
-        order: ['cookie', 'header'],
+        // Only an explicit choice in the language menu sets the cookie, so a
+        // reader's browser language never becomes a sticky choice.
+        order: ['languagePrefix', 'cookie', 'header'],
         lookupCookie: 'locale',
-        caches: ['cookie'],
-        cookieExpirationDate: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000),
+        caches: false,
       },
       interpolation: {
         escapeValue: false,

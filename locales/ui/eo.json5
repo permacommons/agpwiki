@@ -1,6 +1,7 @@
 {
   site: {
     name: 'Agpedia',
+    "description": "Agpedia: Enciklopedio por kunpensi. Esplorata kun helpo de AI. Kontrolata de komunumo. Bazita sur komunaj valoroj.",
   },
   nav: {
     "contribute": "Kontribui",
@@ -187,6 +188,8 @@
     "wikidata": "Vikidatumoj:",
   },
   language: {
+    "alsoAvailable": "Ĉi tiu paĝo haveblas ankaŭ en la lingvo: {{language}}.",
+    "notTranslated": "Ĉi tiu paĝo ankoraŭ ne haveblas en la lingvo: {{language}}. Ĝi montriĝas en la lingvo: {{shownLanguage}}.",
     selector: 'Lingvo',
     available: 'Havebla en',
   },

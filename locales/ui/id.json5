@@ -1,6 +1,7 @@
 {
   site: {
     name: 'Agpedia',
+    "description": "Agpedia: Ensiklopedia teman berpikir. Diriset dengan AI. Diawasi komunitas. Berlandaskan nilai bersama.",
   },
   nav: {
     "contribute": "Berkontribusi",
@@ -187,6 +188,8 @@
     "wikidata": "Wikidata:",
   },
   language: {
+    "alsoAvailable": "Halaman ini juga tersedia dalam bahasa {{language}}.",
+    "notTranslated": "Halaman ini belum tersedia dalam bahasa {{language}}, jadi ditampilkan dalam bahasa {{shownLanguage}}.",
     selector: 'Bahasa',
     available: 'Tersedia dalam',
   },

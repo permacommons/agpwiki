@@ -95,8 +95,13 @@ export function renderNotFound(req: Request, res: Response, options: Options = {
   }
 
   if (options.kind === 'revision') {
+    const addressLang = res.locals.languagePrefix as string | undefined;
     const lang = normalizeOverrideLang(typeof req.query.lang === 'string' ? req.query.lang : undefined);
-    const currentHref = lang ? `${options.currentPath}?lang=${encodeURIComponent(lang)}` : options.currentPath;
+    const currentHref = addressLang
+      ? `/${addressLang}${options.currentPath}`
+      : lang
+        ? `${options.currentPath}?lang=${encodeURIComponent(lang)}`
+        : options.currentPath;
     render({ currentHref, historyHref: `${currentHref}#${HISTORY_ANCHOR}` });
     return;
   }
