@@ -17,8 +17,8 @@ const textOf = (tokens: Token[]): string => {
   for (const token of tokens) {
     if (token.type === 'cite_open') inCitation = true;
     else if (token.type === 'cite_close') inCitation = false;
-    else if (token.type === 'change_removed_open') inRemoved = true;
-    else if (token.type === 'change_removed_close') inRemoved = false;
+    else if (token.type === 'change_removed_open' || token.type === 'change_removed_block_open') inRemoved = true;
+    else if (token.type === 'change_removed_close' || token.type === 'change_removed_block_close') inRemoved = false;
     else if (inCitation || inRemoved || token.type === 'image' || token.type === 'media') continue;
     else if (token.children) text += textOf(token.children);
     else if (['text', 'code_inline', 'code_block', 'fence'].includes(token.type)) text += token.content;

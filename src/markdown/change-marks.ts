@@ -2,9 +2,17 @@ import type MarkdownIt from 'markdown-it';
 
 // CriticMarkup's insertion, deletion and substitution marks, used by
 // proposals to show how a guideline's text would change:
-// {++added++}, {--removed--} and {~~old~>new~~}.
+// {++added++}, {--removed--} and {~~old~>new~~} inside a paragraph, and
+// a line holding only {++ or {-- up to a line holding only ++} or --}
+// around any number of paragraphs, lists and headings.
 export const CHANGE_ADDED_CLASS = 'change-added';
 export const CHANGE_REMOVED_CLASS = 'change-removed';
+export const CHANGE_BLOCK_CLASS = 'change-block';
+
+const BLOCK_OPENERS: Record<string, { kind: 'added' | 'removed'; closer: string }> = {
+  '{++': { kind: 'added', closer: '++}' },
+  '{--': { kind: 'removed', closer: '--}' },
+};
 
 type Part = { kind: 'added' | 'removed'; start: number; end: number };
 
@@ -40,6 +48,53 @@ const findMark = (src: string, pos: number, max: number): { parts: Part[]; end: 
 };
 
 export const changeMarksPlugin = () => (md: MarkdownIt) => {
+  md.block.ruler.before(
+    'fence',
+    'change_block',
+    (state, startLine, endLine, silent) => {
+      if (state.sCount[startLine] - state.blkIndent >= 4) return false;
+      const lineText = (line: number) =>
+        state.src.slice(state.bMarks[line] + state.tShift[line], state.eMarks[line]).trim();
+      const opener = BLOCK_OPENERS[lineText(startLine)];
+      if (!opener) return false;
+
+      let closeLine = -1;
+      for (let line = startLine + 1; line < endLine; line++) {
+        const text = lineText(line);
+        // A non-empty line indented less than the block ends the
+        // surrounding list item or quote, so the mark can't continue.
+        if (text !== '' && state.sCount[line] < state.blkIndent) break;
+        if (text === opener.closer && state.sCount[line] - state.blkIndent < 4) {
+          closeLine = line;
+          break;
+        }
+      }
+      if (closeLine < 0) return false;
+      if (silent) return true;
+
+      const tag = opener.kind === 'added' ? 'ins' : 'del';
+      const className = opener.kind === 'added' ? CHANGE_ADDED_CLASS : CHANGE_REMOVED_CLASS;
+      const open = state.push(`change_${opener.kind}_block_open`, tag, 1);
+      open.block = true;
+      open.attrs = [['class', `${className} ${CHANGE_BLOCK_CLASS}`]];
+      open.map = [startLine, closeLine + 1];
+
+      const parentType = state.parentType;
+      const lineMax = state.lineMax;
+      state.parentType = 'change_block' as typeof state.parentType;
+      state.lineMax = closeLine;
+      state.md.block.tokenize(state, startLine + 1, closeLine);
+      state.parentType = parentType;
+      state.lineMax = lineMax;
+
+      const close = state.push(`change_${opener.kind}_block_close`, tag, -1);
+      close.block = true;
+      state.line = closeLine + 1;
+      return true;
+    },
+    { alt: ['paragraph', 'reference', 'blockquote', 'list'] }
+  );
+
   md.inline.ruler.before('emphasis', 'change_marks', (state, silent) => {
     if (state.src.charCodeAt(state.pos) !== OPEN_BRACE) return false;
     const mark = findMark(state.src, state.pos, state.posMax);

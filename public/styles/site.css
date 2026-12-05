@@ -820,6 +820,24 @@ del.change-removed {
   text-decoration: line-through;
   text-decoration-color: rgba(138, 28, 28, 0.7);
 }
+/* The block form wraps whole paragraphs, lists or headings: a tinted band
+   with a rule on the left, instead of underlining every line. */
+ins.change-block,
+del.change-block {
+  display: block;
+  margin: 0.75rem 0;
+  padding: 0.1rem 0.9rem;
+  border-radius: 0;
+  border-left: 4px solid;
+}
+ins.change-block {
+  border-left-color: #2e7d32;
+  text-decoration: none;
+}
+del.change-block {
+  border-left-color: #c62828;
+  border-left-style: dashed;
+}
 pre.diff del {
   background: #ffbaba;
   color: #6b0000;
