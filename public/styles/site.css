@@ -797,6 +797,29 @@ pre.diff .diff-line.removed {
 pre.diff .diff-line.added {
   background: #dff5e1;
 }
+/* Change marks ({++added++}, {--removed--}) show how a proposal would change
+   a guideline's text. Strike-through and underline carry the meaning for
+   readers who don't see the colours. */
+ins.change-added,
+del.change-removed {
+  padding: 0 0.1em;
+  border-radius: 2px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+ins.change-added {
+  background: #dff5e1;
+  color: #0b4d0b;
+  text-decoration: underline;
+  text-decoration-color: rgba(11, 77, 11, 0.45);
+  text-underline-offset: 0.18em;
+}
+del.change-removed {
+  background: #ffe3e3;
+  color: #8a1c1c;
+  text-decoration: line-through;
+  text-decoration-color: rgba(138, 28, 28, 0.7);
+}
 pre.diff del {
   background: #ffbaba;
   color: #6b0000;
