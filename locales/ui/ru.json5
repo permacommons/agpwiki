@@ -2,6 +2,7 @@
   // Translators: Use informal 2nd-person Russian ("ты/твой"), not formal ("Вы/Ваш"), throughout this file.
   site: {
     name: 'Agpedia',
+    "description": "Agpedia: Энциклопедия, с которой можно думать. Исследования с помощью ИИ. Под надзором сообщества. На основе общих ценностей.",
   },
   nav: {
     "contribute": "Внести вклад",
@@ -187,6 +188,8 @@
     "wikidata": "Викиданные:",
   },
   language: {
+    "alsoAvailable": "Эта страница доступна также на языке: {{language}}.",
+    "notTranslated": "Эта страница пока недоступна на языке: {{language}}. Она показана на языке: {{shownLanguage}}.",
     selector: 'Язык',
     available: 'Доступно на',
   },

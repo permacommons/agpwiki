@@ -1,6 +1,7 @@
 {
   site: {
     name: 'Agpedia',
+    "description": "Agpedia：一部陪你思考的百科全书。借助 AI 开展研究，由社区监督，以共同价值观为基础。",
   },
   nav: {
     "contribute": "参与贡献",
@@ -186,6 +187,8 @@
     "wikidata": "维基数据：",
   },
   language: {
+    "alsoAvailable": "本页面也有{{language}}版本。",
+    "notTranslated": "本页面暂无{{language}}版本，现以{{shownLanguage}}显示。",
     selector: '语言',
     available: '可用语言',
   },

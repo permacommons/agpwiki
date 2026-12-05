@@ -1,6 +1,7 @@
 {
   site: {
     name: 'Agpedia',
+    "description": "Agpedia: सोचने में साथ देने वाला विश्वकोश। AI की मदद से शोध। समुदाय की देखरेख। साझा मूल्यों की बुनियाद।",
   },
   nav: {
     "contribute": "योगदान दें",
@@ -187,6 +188,8 @@
     "wikidata": "विकिडेटा:",
   },
   language: {
+    "alsoAvailable": "यह पृष्ठ {{language}} में भी उपलब्ध है।",
+    "notTranslated": "यह पृष्ठ अभी {{language}} में उपलब्ध नहीं है, इसलिए इसे {{shownLanguage}} में दिखाया जा रहा है।",
     selector: 'भाषा',
     available: 'उपलब्ध भाषाएँ',
   },

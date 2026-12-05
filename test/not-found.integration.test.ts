@@ -12,6 +12,7 @@ import { initializePostgreSQL } from '../src/db.js';
 import { getLanguageOptions, i18next, initializeI18n } from '../src/i18n.js';
 import { verifyWikiLinkPreviewToken } from '../src/lib/wiki-link-preview-token.js';
 import { registerBlogRoutes } from '../src/routes/blog.js';
+import { languagePrefixMiddleware } from '../src/routes/lib/language-prefix.js';
 import { notFoundFallback } from '../src/routes/lib/not-found.js';
 import { registerPageRoutes } from '../src/routes/pages.js';
 import { registerSearchRoutes } from '../src/routes/search.js';
@@ -32,6 +33,7 @@ test('404 pages help readers recover while text clients keep their text response
 
   const app = express();
   app.set('view engine', 'hbs');
+  app.use(languagePrefixMiddleware);
   app.use((req, res, next) => {
     const locale = req.get('accept-language') ?? 'en';
     req.t = i18next.getFixedT(locale);
@@ -206,10 +208,10 @@ test('404 pages help readers recover while text clients keep their text response
     const loneSelection = await request(`/revision-comet?diffTo=${page.currentRevId}`);
     assert.equal(loneSelection.status, 200);
     for (const query of ['rev=deadbeef', 'rev=', `rev=${randomUUID()}`, `diffFrom=${randomUUID()}&diffTo=${page.currentRevId}`]) {
-      const html = decodeHTML(await html404(`/revision-comet?${query}&lang=en`));
+      const html = decodeHTML(await html404(`/en/revision-comet?${query}`));
       assert.match(html, /<h1>Revision not found<\/h1>/);
-      assert.match(html, /href="\/revision-comet\?lang=en"[^>]*>View the current page/);
-      assert.match(html, /href="\/revision-comet\?lang=en#wiki:revision-history"/);
+      assert.match(html, /href="\/en\/revision-comet"[^>]*>View the current page/);
+      assert.match(html, /href="\/en\/revision-comet#wiki:revision-history"/);
       assert.doesNotMatch(html, /data-inline-wiki-preview/);
     }
   });

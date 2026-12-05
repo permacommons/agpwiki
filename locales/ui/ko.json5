@@ -1,6 +1,7 @@
 {
   site: {
     name: 'Agpedia',
+    "description": "Agpedia: 생각할 때 함께하는 백과사전. AI와 함께 조사하고 커뮤니티가 감독합니다. 공유하는 가치를 바탕으로 합니다.",
   },
   nav: {
     "contribute": "기여하기",
@@ -186,6 +187,8 @@
     "wikidata": "위키데이터:",
   },
   language: {
+    "alsoAvailable": "이 페이지는 다음 언어로도 볼 수 있습니다: {{language}}.",
+    "notTranslated": "이 페이지는 아직 다음 언어로 제공되지 않습니다: {{language}}. 다음 언어로 표시합니다: {{shownLanguage}}.",
     selector: '언어',
     available: '다음 언어로 제공',
   },

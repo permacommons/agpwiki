@@ -1,3 +1,4 @@
+import { isLanguagePrefixSegment } from './language-paths.js';
 import { isUuid } from './uuid.js';
 
 const RESERVED_SLUGS = new Set([
@@ -47,6 +48,8 @@ export const isBlockedSlug = (slug: string) => {
   if (segments.length === 2 && segments[0]?.toLowerCase() === 'id' && isUuid(segments[1])) return true;
   if (segments.some(segment => segment === '.' || segment === '..')) return true;
   if (isApplicationSlug(slug)) return true;
+  // Addresses that start with a language code are the translations of pages.
+  if (isLanguagePrefixSegment(segments[0])) return true;
   if (/^.+\/checks\/[^/]+$/.test(slug)) return true;
 
   for (const suffix of RESERVED_SUFFIXES) {

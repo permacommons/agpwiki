@@ -1,6 +1,7 @@
 {
   site: {
     name: 'Agpedia',
+    "description": "Agpedia: Encyklopédia, s ktorou sa dá premýšľať. Výskum s pomocou AI. Pod dohľadom komunity. So spoločnými hodnotami.",
   },
   nav: {
     "contribute": "Prispieť",
@@ -187,6 +188,8 @@
     "wikidata": "Wikidáta:",
   },
   language: {
+    "alsoAvailable": "Táto stránka je dostupná aj v jazyku: {{language}}.",
+    "notTranslated": "Táto stránka zatiaľ nie je dostupná v jazyku: {{language}}. Zobrazuje sa v jazyku: {{shownLanguage}}.",
     selector: 'Jazyk',
     available: 'Dostupné v',
   },

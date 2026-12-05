@@ -1,6 +1,7 @@
 {
   site: {
     name: 'Agpedia',
+    "description": "Agpedia: Енциклопедія, з якою можна думати. Досліджено за допомогою ШІ. Під наглядом спільноти. На основі спільних цінностей.",
   },
   nav: {
     "contribute": "Долучитися",
@@ -187,6 +188,8 @@
     "wikidata": "Вікідані:",
   },
   language: {
+    "alsoAvailable": "Ця сторінка доступна також мовою: {{language}}.",
+    "notTranslated": "Ця сторінка ще недоступна мовою: {{language}}. Її показано мовою: {{shownLanguage}}.",
     selector: 'Мова',
     available: 'Доступно',
   },

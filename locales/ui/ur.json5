@@ -1,6 +1,7 @@
 {
   site: {
     name: 'Agpedia',
+    "description": "Agpedia: سوچنے میں ساتھ دینے والا دائرۃ المعارف۔ اے آئی کی مدد سے تحقیق۔ برادری کی نگرانی۔ مشترکہ اقدار کی بنیاد۔",
   },
   nav: {
     "contribute": "حصہ ڈالیں",
@@ -187,6 +188,8 @@
     "wikidata": "ویکی ڈیٹا:",
   },
   language: {
+    "alsoAvailable": "یہ صفحہ {{language}} میں بھی دستیاب ہے۔",
+    "notTranslated": "یہ صفحہ ابھی {{language}} میں دستیاب نہیں، اس لیے اسے {{shownLanguage}} میں دکھایا جا رہا ہے۔",
     selector: 'زبان',
     available: 'میں دستیاب',
   },
