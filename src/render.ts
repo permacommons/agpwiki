@@ -9,6 +9,7 @@ import type { MediaRegistryEntry } from './lib/media-render.js';
 import type { MentionMap } from './lib/mentions.js';
 import { normalizeLineEndings } from './lib/text-normalization.js';
 import { parseWikiLinkSlug } from './lib/wiki-links.js';
+import { changeMarksPlugin } from './markdown/change-marks.js';
 import citationsPlugin from './markdown/citations.js';
 import { mediaPlugin } from './markdown/media.js';
 import { mentionsPlugin } from './markdown/mentions.js';
@@ -148,6 +149,7 @@ const markdown = new MarkdownIt({ html: false, linkify: true });
 markdown.use(variablesPlugin());
 markdown.use(tocPlugin());
 markdown.use(sectionEditPlugin());
+markdown.use(changeMarksPlugin());
 
 type RuleName = 'table_open' | 'table_close';
 const getRuleOrDefault = (name: RuleName) =>
