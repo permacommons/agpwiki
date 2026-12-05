@@ -9,6 +9,17 @@
   site: {
     baseUrl: 'http://127.0.0.1:3000',
   },
+  security: {
+    // Sent by the web app on every response; don't add the same headers
+    // again in the reverse proxy. cspReportOnly sends the policy as
+    // Content-Security-Policy-Report-Only, to try a change without
+    // enforcing it. Browsers ignore HSTS on plain-HTTP responses.
+    headers: {
+      enabled: true,
+      hstsMaxAgeSeconds: 31536000,
+      cspReportOnly: false,
+    },
+  },
   postgres: {
     host: 'localhost',
     port: 5432,

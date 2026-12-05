@@ -7,6 +7,7 @@ import type { NextFunction, Request, Response } from 'express';
 
 import debug from '../../util/debug.js';
 import { initializePostgreSQL } from '../db.js';
+import { apiSecurityHeaders } from '../routes/security-headers.js';
 import { getUserRoles } from '../services/roles.js';
 import { createMcpServer } from './core.js';
 import { authMiddleware, getAuthInfo, sendInvalidToken } from './http-auth.js';
@@ -36,6 +37,8 @@ const app = createMcpExpressApp({
 // The WWW-Authenticate challenge is built from req.protocol, which is only
 // correct behind a TLS-terminating proxy if the proxy is trusted.
 app.set('trust proxy', config.get<boolean | string | number | string[]>('server.trustProxy'));
+app.disable('x-powered-by');
+app.use(apiSecurityHeaders);
 
 type SessionEntry = {
   transport: StreamableHTTPServerTransport;

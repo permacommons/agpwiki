@@ -26,6 +26,7 @@ import OAuthRefreshToken from '../models/oauth-refresh-token.js';
 import { escapeHtml, prepareTitle } from '../render.js';
 import { getAccountLifecycleState, userCanUseAgentFeatures } from '../services/account-lifecycle.js';
 import { prependAccountBanner } from './lib/account-banner.js';
+import { allowFormRedirectTo } from './security-headers.js';
 
 const renderOAuthLayout = (res: Response, title: string, bodyHtml: string) => {
   res.render('layout', {
@@ -241,6 +242,7 @@ export const registerOAuthRoutes = (app: Express) => {
   </form>
 </div>`;
 
+    allowFormRedirectTo(res, redirectUri);
     renderOAuthLayout(res, req.t('oauth.authorize.pageTitle'), bodyHtml);
   });
 
