@@ -59,6 +59,8 @@ test('MCP tools expose review annotations', () => {
     'wiki_findPossibleDuplicates',
     'notifications_list',
     'changes_since',
+    'stats_pageViews',
+    'stats_topPages',
   ]);
   const additiveWriteTools = new Set([
     'proposal_replyToPosition',
