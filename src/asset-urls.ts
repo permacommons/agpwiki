@@ -31,4 +31,5 @@ export const layoutAssets = {
   notificationPanelJs: versionedAssetUrl('scripts/notification-panel.js'),
   mentionSuggestJs: versionedAssetUrl('scripts/mention-suggest.js'),
   editorToolbarJs: versionedAssetUrl('scripts/editor-toolbar.js'),
+  accountReviewJs: versionedAssetUrl('scripts/account-review.js'),
 };
