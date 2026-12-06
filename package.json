@@ -61,7 +61,6 @@
     "@types/config": "^3.3.5",
     "@types/cookie-parser": "^1.4.10",
     "@types/debug": "^4.1.12",
-    "@types/diff": "^7.0.2",
     "@types/express": "^5.0.6",
     "@types/is-uuid": "^1.0.2",
     "@types/node": "^25.0.8",
