@@ -9,9 +9,10 @@ import { closeFinishedDays, getPageViewDownloadDir, writeMissingDownloads } from
 const main = async () => {
   const dal = await initializePostgreSQL();
   try {
-    const closed = await closeFinishedDays(dal);
+    const now = new Date();
+    const closed = await closeFinishedDays(dal, now);
     console.log(closed.length ? `Closed ${closed.length} day(s): ${closed.join(', ')}` : 'No day to close.');
-    const written = await writeMissingDownloads(dal);
+    const written = await writeMissingDownloads(dal, getPageViewDownloadDir(), now);
     console.log(
       written.length
         ? `Wrote ${written.length} file(s) to ${getPageViewDownloadDir()}: ${written.join(', ')}`

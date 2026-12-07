@@ -25,7 +25,7 @@ import { registerMediaRoutes } from './routes/media.js';
 import { registerMentionRoutes } from './routes/mentions.js';
 import { registerNotificationRoutes } from './routes/notifications.js';
 import { registerOAuthRoutes } from './routes/oauth.js';
-import { countPageViews, registerPageViewRoutes } from './routes/page-views.js';
+import { countPageViews, registerPageViewDownloads, registerPageViewRoutes } from './routes/page-views.js';
 import { registerPageRoutes } from './routes/pages.js';
 import { registerSearchRoutes } from './routes/search.js';
 import { registerSettingsRoutes } from './routes/settings.js';
@@ -49,16 +49,14 @@ app.use((_req, _res, next) => runInRequestScope(next));
 app.use(cookieParser());
 app.use(express.urlencoded({ extended: true }));
 app.use(express.json());
-app.use(
-  '/static',
-  (req, res, next) => {
-    const version = req.query.v;
-    const hasVersionQuery = typeof version === 'string' && version.length > 0;
-    res.setHeader('Cache-Control', getStaticCacheControl(req.path, hasVersionQuery));
-    next();
-  },
-  express.static(path.resolve(process.cwd(), 'public')),
-);
+app.use('/static', (req, res, next) => {
+  const version = req.query.v;
+  const hasVersionQuery = typeof version === 'string' && version.length > 0;
+  res.setHeader('Cache-Control', getStaticCacheControl(req.path, hasVersionQuery));
+  next();
+});
+registerPageViewDownloads(app);
+app.use('/static', express.static(path.resolve(process.cwd(), 'public')));
 app.use(i18nMiddleware.handle(i18next));
 app.use((req, res, next) => {
   const locale = (req.language ?? 'en') as AgpWiki.LocaleCode;

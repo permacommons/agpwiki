@@ -1,6 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { gzipSync } from 'node:zlib';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import { createGzip, gunzipSync, gzipSync } from 'node:zlib';
 import config from 'config';
 import type { PoolClient } from 'pg';
 import type { DataAccessLayer } from 'rev-dal/lib/model-types';
@@ -20,6 +22,7 @@ import {
 import PageViewClosedDay from '../models/page-view-closed-day.js';
 import PageViewDaily from '../models/page-view-daily.js';
 import PageViewDailyCountry from '../models/page-view-daily-country.js';
+import PageViewHourly from '../models/page-view-hourly.js';
 import SiteViewDaily from '../models/site-view-daily.js';
 import WikiPage from '../models/wiki-page.js';
 import { HOME_PAGE_SLUG } from './home-service.js';
@@ -29,6 +32,7 @@ import { flushPageViews, hasPendingPageViews } from './page-view-service.js';
 // can reach the database a little after midnight.
 const CLOSE_GRACE_MS = 15 * 60 * 1000;
 const PAGE_VIEW_EXPORT_LOCK_ID = 4_231_742;
+const getFirstOpenDay = (now: Date) => utcDay(new Date(now.getTime() - CLOSE_GRACE_MS));
 
 export const getPageViewDownloadDir = () =>
   path.resolve(process.cwd(), config.get<string>('pageViews.downloadPath'));
@@ -40,7 +44,7 @@ export const getPageViewDownloadDir = () =>
  * closed now.
  */
 export const closeFinishedDays = async (dal: DataAccessLayer, now = new Date()): Promise<string[]> => {
-  const lastOpenDay = utcDay(new Date(now.getTime() - CLOSE_GRACE_MS));
+  const firstOpenDay = getFirstOpenDay(now);
   const site = dal.sql.table(SiteViewDaily, 's');
   const daily = dal.sql.table(PageViewDaily, 'd');
   const closed = dal.sql.table(PageViewClosedDay, 'x');
@@ -48,9 +52,9 @@ export const closeFinishedDays = async (dal: DataAccessLayer, now = new Date()):
     await dal.sql`SELECT pg_advisory_xact_lock(${PAGE_VIEW_EXPORT_LOCK_ID})`.withTransaction(client);
     const pending = await dal.sql<{ day: string }>`
       SELECT day FROM (
-        SELECT to_char(${site.col('day')}, 'YYYY-MM-DD') AS day FROM ${site} WHERE ${site.col('day')} < ${lastOpenDay}::date
+        SELECT to_char(${site.col('day')}, 'YYYY-MM-DD') AS day FROM ${site} WHERE ${site.col('day')} < ${firstOpenDay}::date
         UNION
-        SELECT to_char(${daily.col('day')}, 'YYYY-MM-DD') FROM ${daily} WHERE ${daily.col('day')} < ${lastOpenDay}::date
+        SELECT to_char(${daily.col('day')}, 'YYYY-MM-DD') FROM ${daily} WHERE ${daily.col('day')} < ${firstOpenDay}::date
       ) days
       WHERE NOT EXISTS (SELECT 1 FROM ${closed} WHERE ${closed.col('day')} = days.day::date)
       ORDER BY day`
@@ -71,9 +75,7 @@ export const closeFinishedDays = async (dal: DataAccessLayer, now = new Date()):
       await PageViewClosedDay.insertIfAbsent({ day }, { conflictFields: ['day'], transaction: client });
     }
     const cutoff = new Date(now.getTime() - HOURLY_RETENTION_DAYS * 24 * 60 * 60 * 1000);
-    await dal.sql`DELETE FROM page_view_hourly WHERE hour < ${cutoff}`
-      .withTransaction(client)
-      .label('pageViews.pruneHourly');
+    await PageViewHourly.filterWhere({ hour: PageViewHourly.ops.lt(cutoff) }).delete({ transaction: client });
     return pending.map(row => row.day);
   });
 };
@@ -90,6 +92,7 @@ export const PAGE_VIEW_CSV_HEADER = [
   'country',
   'views',
 ] as const;
+const csvHeader = toCsvLine([...PAGE_VIEW_CSV_HEADER]);
 
 /**
  * The published counts for a range of days as CSV: per page by language,
@@ -157,7 +160,7 @@ export const renderPageViewCsv = async (dal: DataAccessLayer, client: PoolClient
     .withTransaction(client)
     .label('pageViews.csvSite');
 
-  let csv = toCsvLine([...PAGE_VIEW_CSV_HEADER]);
+  let csv = csvHeader;
   for (const row of pageRows) {
     csv += toCsvLine([
       row.day,
@@ -203,12 +206,24 @@ export const monthFileName = (month: string) => `pageviews-${month}.csv.gz`;
 
 const lastDayOfMonth = (month: string) => addDays(`${addDays(`${month}-28`, 4).slice(0, 7)}-01`, -1);
 
+function* monthlyCsvRows(dir: string, days: string[]) {
+  const header = Buffer.from(csvHeader);
+  yield header;
+  for (const day of days) {
+    const name = dayFileName(day);
+    const csv = gunzipSync(fs.readFileSync(path.join(dir, name)));
+    if (!csv.subarray(0, header.length).equals(header)) {
+      throw new Error(`Unexpected CSV header in ${name}`);
+    }
+    yield csv.subarray(header.length);
+  }
+}
+
 /**
- * Write the download file of each closed day that has none, and of each
- * month whose last day is closed. Files that exist are kept, so a run after
- * downtime or a failed write catches up without rewriting the history.
+ * Publish missing daily archives and combine them into monthly archives
+ * once the month's last day has passed the closing cutoff.
  */
-export const writeMissingDownloads = (dal: DataAccessLayer, dir = getPageViewDownloadDir()) =>
+export const writeMissingDownloads = (dal: DataAccessLayer, dir = getPageViewDownloadDir(), now = new Date()) =>
   dal.transaction(async client => {
     // Keep the file checks, writes, and index update serialized across processes.
     await dal.sql`SELECT pg_advisory_xact_lock(${PAGE_VIEW_EXPORT_LOCK_ID})`.withTransaction(client);
@@ -221,19 +236,25 @@ export const writeMissingDownloads = (dal: DataAccessLayer, dir = getPageViewDow
         .label('pageViews.closedDays')
     ).map(row => row.day);
     const written: string[] = [];
+    const months = new Map<string, string[]>();
     for (const day of days) {
+      const month = day.slice(0, 7);
+      const monthDays = months.get(month) ?? [];
+      monthDays.push(day);
+      months.set(month, monthDays);
       const file = path.join(dir, dayFileName(day));
       if (fs.existsSync(file)) continue;
       writeAtomically(file, gzipSync(await renderPageViewCsv(dal, client, day, day)));
       written.push(path.basename(file));
     }
-    const closedSet = new Set(days);
-    for (const month of new Set(days.map(day => day.slice(0, 7)))) {
-      const last = lastDayOfMonth(month);
-      if (!closedSet.has(last)) continue;
+    const firstOpenDay = getFirstOpenDay(now);
+    for (const [month, monthDays] of months) {
+      if (lastDayOfMonth(month) >= firstOpenDay) continue;
       const file = path.join(dir, monthFileName(month));
       if (fs.existsSync(file)) continue;
-      writeAtomically(file, gzipSync(await renderPageViewCsv(dal, client, `${month}-01`, last)));
+      const temp = `${file}.tmp`;
+      await pipeline(Readable.from(monthlyCsvRows(dir, monthDays)), createGzip(), fs.createWriteStream(temp));
+      fs.renameSync(temp, file);
       written.push(path.basename(file));
     }
     writeDownloadIndex(dir);
@@ -270,14 +291,19 @@ ${items}
 };
 
 let flushTimer: NodeJS.Timeout | null = null;
+let activeFlush: Promise<void> | undefined;
+let flushOnExit: (() => void) | undefined;
 
-const runFlush = async (dal: DataAccessLayer) => {
-  if (!hasPendingPageViews()) return;
-  try {
-    await flushPageViews(dal);
-  } catch (error) {
-    debug.error('Failed to write page view counts', { error: error instanceof Error ? error : new Error(String(error)) });
-  }
+const runFlush = (dal: DataAccessLayer) => {
+  if (activeFlush || !hasPendingPageViews()) return activeFlush;
+  activeFlush = flushPageViews(dal)
+    .catch(error => {
+      debug.error('Failed to write page view counts', { error: error instanceof Error ? error : new Error(String(error)) });
+    })
+    .finally(() => {
+      activeFlush = undefined;
+    });
+  return activeFlush;
 };
 
 /**
@@ -291,9 +317,9 @@ export const startPageViewJobs = (dal: DataAccessLayer) => {
   flushTimer.unref();
   // Counts held in memory are written before the process stops, waiting at
   // most a few seconds so that a database outage cannot block a restart.
-  const flushOnExit = () => {
+  flushOnExit = () => {
     setTimeout(() => process.exit(0), 5000);
-    void runFlush(dal).finally(() => process.exit(0));
+    void stopPageViewJobs(dal).finally(() => process.exit(0));
   };
   process.once('SIGTERM', flushOnExit);
   process.once('SIGINT', flushOnExit);
@@ -302,5 +328,11 @@ export const startPageViewJobs = (dal: DataAccessLayer) => {
 export const stopPageViewJobs = async (dal: DataAccessLayer) => {
   if (flushTimer) clearInterval(flushTimer);
   flushTimer = null;
+  if (flushOnExit) {
+    process.off('SIGTERM', flushOnExit);
+    process.off('SIGINT', flushOnExit);
+    flushOnExit = undefined;
+  }
+  await activeFlush;
   await runFlush(dal);
 };

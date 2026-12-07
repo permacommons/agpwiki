@@ -1,5 +1,6 @@
 import config from 'config';
 import type { Express, NextFunction, Request, RequestHandler, Response } from 'express';
+import express from 'express';
 import type { TFunction } from 'i18next';
 import dal from 'rev-dal';
 
@@ -26,6 +27,7 @@ import WikiPage from '../models/wiki-page.js';
 import { escapeHtml, prepareTitle, renderText, toSafeText } from '../render.js';
 import { lookupCountry } from '../services/country-lookup.js';
 import { findCurrentPageIdBySlug } from '../services/page-lookup-service.js';
+import { getPageViewDownloadDir } from '../services/page-view-day-service.js';
 import { recordAutomatedView, recordPageView } from '../services/page-view-service.js';
 import {
   type DayRange,
@@ -47,6 +49,12 @@ const { mlString } = dal;
 
 export const STATISTICS_PATH = '/tool/statistics';
 export const PAGE_VIEW_DOWNLOADS_PATH = '/static/downloads/pageviews/';
+
+export const registerPageViewDownloads = (app: Express) => {
+  app.use(PAGE_VIEW_DOWNLOADS_PATH, express.static(getPageViewDownloadDir()), (_req, res) => {
+    res.status(404).end();
+  });
+};
 
 /** The statistics page of a wiki page. */
 export const pageStatisticsPath = (slug: string) => `${STATISTICS_PATH}/${encodeSlugPath(slug)}`;
@@ -370,14 +378,7 @@ export const registerPageViewRoutes = (app: Express) => {
   });
   app.get(/^\/tool\/statistics\/(.+)$/, async (req, res) => {
     try {
-      const raw = (req.params as Record<string, string>)[0] ?? '';
-      let slug: string;
-      try {
-        slug = decodeURIComponent(raw);
-      } catch {
-        res.status(404).type('text').send(req.t('stats.pageNotFound'));
-        return;
-      }
+      const slug = (req.params as Record<string, string>)[0] ?? '';
       await renderPageStatistics(req, res, slug);
     } catch (error) {
       console.error('Failed to render page statistics:', error instanceof Error ? error.message : error);

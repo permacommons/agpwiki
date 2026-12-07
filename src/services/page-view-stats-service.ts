@@ -17,6 +17,7 @@ import PageViewDailyCountry from '../models/page-view-daily-country.js';
 import SiteViewDaily from '../models/site-view-daily.js';
 import WikiPage from '../models/wiki-page.js';
 import { HOME_PAGE_SLUG } from './home-service.js';
+import { findCurrentPageBySlugOrAlias } from './page-lookup-service.js';
 
 export interface DayRange {
   from: string;
@@ -277,7 +278,9 @@ export const resolveDayRange = (
     ['from', from],
     ['to', to],
   ] as const) {
-    if (value !== undefined && (!DAY_PATTERN.test(value) || utcDay(new Date(`${value}T00:00:00Z`)) !== value)) {
+    if (value === undefined) continue;
+    const date = new Date(`${value}T00:00:00Z`);
+    if (!DAY_PATTERN.test(value) || !Number.isFinite(date.getTime()) || utcDay(date) !== value) {
       errors.add(field, 'Use a date as YYYY-MM-DD.', 'invalid');
     }
   }
@@ -304,7 +307,8 @@ export const readPageViewStats = async (
   { slug, from, to, groupBy = 'day' }: { slug: string; from?: string; to?: string; groupBy?: PageViewGrouping }
 ) => {
   const range = resolveDayRange({ from, to });
-  const page = await WikiPage.filterWhere({ slug }).first();
+  const address = resolvePageAddress(slug);
+  const page = address ? await findCurrentPageBySlugOrAlias(address.slug) : null;
   if (!page) throw new NotFoundError(`Page not found: ${slug}`, { slug });
   const namespace = resolvePageAddress(page.slug)?.namespace;
   if (namespace && (UNPUBLISHED_NAMESPACES as readonly string[]).includes(namespace)) {

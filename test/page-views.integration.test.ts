@@ -5,8 +5,10 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { setImmediate } from 'node:timers/promises';
 import { gunzipSync } from 'node:zlib';
 
+import config from 'config';
 import express from 'express';
 
 import { initializePostgreSQL } from '../src/db.js';
@@ -14,12 +16,20 @@ import { addDays, utcDay } from '../src/lib/page-views.js';
 import { createMcpServer } from '../src/mcp/core.js';
 import PageViewClosedDay from '../src/models/page-view-closed-day.js';
 import PageViewDailyCountry from '../src/models/page-view-daily-country.js';
-import { countPageViews, registerPageViewRoutes } from '../src/routes/page-views.js';
+import PageViewHourly from '../src/models/page-view-hourly.js';
+import {
+  countPageViews,
+  pageStatisticsPath,
+  registerPageViewDownloads,
+  registerPageViewRoutes,
+} from '../src/routes/page-views.js';
 import {
   closeFinishedDays,
   dayFileName,
   monthFileName,
   renderPageViewCsv,
+  startPageViewJobs,
+  stopPageViewJobs,
   writeMissingDownloads,
 } from '../src/services/page-view-day-service.js';
 import {
@@ -37,9 +47,10 @@ import {
   getSiteTotals,
   getTopPages,
   getTrendingArticles,
+  readPageViewStats,
   resolveDayRange,
 } from '../src/services/page-view-stats-service.js';
-import { createWikiPage } from '../src/services/wiki-page-service.js';
+import { createWikiPage, updateWikiPage } from '../src/services/wiki-page-service.js';
 import { insertTestUser, uniqueSuffix } from './_test-users.js';
 
 let sharedDal: Awaited<ReturnType<typeof initializePostgreSQL>> | null = null;
@@ -192,21 +203,59 @@ test('closing a day merges small country counts and the download hides small fig
 
 test('overlapping exports write missing historical files once', async () => {
   const dal = await getDal();
-  // A month that ended long ago, closed while the export was not running.
   const lastDay = addDays(`${addDays(today, -200).slice(0, 7)}-01`, -1);
   const month = lastDay.slice(0, 7);
-  for (const day of [addDays(lastDay, -1), lastDay]) {
-    await PageViewClosedDay.insertIfAbsent({ day }, { conflictFields: ['day'] });
-  }
+  const day = addDays(lastDay, -1);
+  await PageViewClosedDay.insertIfAbsent({ day }, { conflictFields: ['day'] });
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pageviews-'));
   try {
     const [first, second] = await Promise.all([writeMissingDownloads(dal, dir), writeMissingDownloads(dal, dir)]);
     assert.equal([first, second].filter(files => files.length > 0).length, 1);
     const written = [...first, ...second];
-    assert.ok(written.includes(dayFileName(lastDay)));
-    assert.ok(written.includes(dayFileName(addDays(lastDay, -1))));
+    assert.ok(written.includes(dayFileName(day)));
+    assert.ok(!written.includes(dayFileName(lastDay)));
     assert.ok(written.includes(monthFileName(month)));
     assert.deepEqual(await writeMissingDownloads(dal, dir), []);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('monthly exports use the finalized daily CSV after a page is renamed', async () => {
+  const dal = await getDal();
+  const user = await insertTestUser({ prefix: 'pageviews' });
+  const slug = `snapshot-${uniqueSuffix()}`;
+  const page = await createWikiPage(dal, { slug, title: { en: slug }, body: { en: 'Text.' } }, user.id);
+  const month = addDays(today, -400).slice(0, 7);
+  const days = [`${month}-01`, `${month}-02`];
+  for (const day of days) view(page.id, { at: at(day) });
+  await flushPageViews(dal);
+  const nextMonth = addDays(`${month}-28`, 4).slice(0, 7);
+  const beforeCutoff = new Date(`${nextMonth}-01T00:14:59Z`);
+  const afterCutoff = new Date(`${nextMonth}-01T00:15:00Z`);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pageviews-'));
+  try {
+    await closeFinishedDays(dal, beforeCutoff);
+    await writeMissingDownloads(dal, dir, beforeCutoff);
+    const monthlyFile = path.join(dir, monthFileName(month));
+    assert.equal(fs.existsSync(monthlyFile), false);
+    const [first, second] = days.map(day => gunzipSync(fs.readFileSync(path.join(dir, dayFileName(day)))).toString());
+    assert.ok(first.includes(page.slug));
+    assert.ok(second.includes(page.slug));
+    const renamed = await updateWikiPage(
+      dal,
+      { slug: page.slug, newSlug: `${slug}-renamed`, revSummary: { en: 'Rename.' } },
+      user.id
+    );
+    assert.equal((await readPageViewStats(dal, { slug: page.slug, from: days[0], to: days[1] })).slug, renamed.slug);
+    await closeFinishedDays(dal, afterCutoff);
+    const written = await writeMissingDownloads(dal, dir, afterCutoff);
+    assert.deepEqual(written, [monthFileName(month)]);
+    assert.equal(gunzipSync(fs.readFileSync(monthlyFile)).toString(), first + second.slice(second.indexOf('\n') + 1));
+
+    assert.ok(await PageViewHourly.filterWhere({ pageId: page.id }).first());
+    await closeFinishedDays(dal);
+    assert.equal(await PageViewHourly.filterWhere({ pageId: page.id }).first(), null);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -252,12 +301,14 @@ test('date ranges are validated', () => {
   assert.deepEqual(resolveDayRange({}, '2026-03-31'), { from: '2026-03-02', to: '2026-03-31' });
   assert.deepEqual(resolveDayRange({ from: '2026-01-01', to: '2026-01-02' }), { from: '2026-01-01', to: '2026-01-02' });
   assert.throws(() => resolveDayRange({ from: '2026-02-30' }), { code: 'validation_error' });
+  assert.throws(() => resolveDayRange({ to: '2026-13-01' }), { code: 'validation_error' });
   assert.throws(() => resolveDayRange({ from: '2026-02-03', to: '2026-02-01' }), { code: 'validation_error' });
   assert.throws(() => resolveDayRange({ from: '2024-01-01', to: '2026-01-01' }), { code: 'validation_error' });
 });
 
 const startServer = async () => {
   const app = express();
+  registerPageViewDownloads(app);
   app.use((req, res, next) => {
     req.t = ((key: string, options?: Record<string, unknown>) =>
       options ? `${key}${JSON.stringify(options)}` : key) as typeof req.t;
@@ -320,7 +371,18 @@ test('the middleware counts pages served to browsers, and bots apart', async () 
 });
 
 test('statistics pages show published pages and refuse drafts', async () => {
+  const dal = await getDal();
   const { popular, draft } = await getFixtures();
+  const user = await insertTestUser({ prefix: 'pageviews' });
+  const percentPage = await createWikiPage(
+    dal,
+    {
+      slug: `percent-${uniqueSuffix()}%`,
+      title: { en: 'Literal percent in statistics links' },
+      body: { en: 'Text.' },
+    },
+    user.id
+  );
   const server = await startServer();
   try {
     const site = await fetch(`${server.url}/tool/statistics`);
@@ -335,10 +397,31 @@ test('statistics pages show published pages and refuse drafts', async () => {
     assert.ok(pageHtml.includes(`href="/${popular.slug}"`));
     assert.match(pageHtml, /stats\.peopleViews/);
 
+    const percent = await fetch(`${server.url}${pageStatisticsPath(percentPage.slug)}`);
+    assert.equal(percent.status, 200);
+    assert.match(await percent.text(), /Literal percent in statistics links/);
+
     assert.equal((await fetch(`${server.url}/tool/statistics/${draft.slug}`)).status, 404);
     assert.equal((await fetch(`${server.url}/tool/statistics/no-such-page-${uniqueSuffix()}`)).status, 404);
   } finally {
     await server.close();
+  }
+});
+
+test('downloads are served from the configured directory', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pageviews-'));
+  const getConfig = config.get.bind(config);
+  t.mock.method(config, 'get', (key: string) => key === 'pageViews.downloadPath' ? dir : getConfig(key));
+  fs.writeFileSync(path.join(dir, 'index.html'), 'Configured downloads index');
+  const server = await startServer();
+  try {
+    const index = await fetch(`${server.url}/static/downloads/pageviews/`);
+    assert.equal(index.status, 200);
+    assert.equal(await index.text(), 'Configured downloads index');
+    assert.equal((await fetch(`${server.url}/static/downloads/pageviews/missing.csv.gz`)).status, 404);
+  } finally {
+    await server.close();
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });
 
@@ -388,4 +471,59 @@ test('MCP reads are counted apart and the statistics tools apply the threshold',
   } finally {
     await server.close();
   }
+});
+
+test('MCP reads do not accumulate counts when counting is disabled', async t => {
+  const dal = await getDal();
+  const { popular } = await getFixtures();
+  await flushPageViews(dal);
+  const getConfig = config.get.bind(config);
+  t.mock.method(config, 'get', (key: string) => key === 'pageViews.enabled' ? false : getConfig(key));
+  const { server } = createMcpServer();
+  const tools = (server as unknown as { _registeredTools: Record<string, { handler: ToolHandler }> })._registeredTools;
+  try {
+    const read = await tools.wiki_readPage.handler({ slug: popular.slug });
+    assert.notEqual(read.isError, true);
+    assert.equal(hasPendingPageViews(), false);
+  } finally {
+    await server.close();
+  }
+});
+
+test('stopping page view jobs waits for the active flush and drains later counts', { timeout: 5000 }, async t => {
+  const dal = await getDal();
+  const { quiet } = await getFixtures();
+  const getConfig = config.get.bind(config);
+  t.mock.method(config, 'get', (key: string) => key === 'pageViews.flushIntervalMs' ? 5 : getConfig(key));
+  const firstFlush = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const transaction = dal.transaction.bind(dal);
+  let flushes = 0;
+  t.mock.method(dal, 'transaction', async callback => {
+    flushes += 1;
+    if (flushes === 1) {
+      firstFlush.resolve();
+      await release.promise;
+    }
+    return transaction(callback);
+  });
+  recordAgentRead({ pageId: quiet.id, lang: 'en', at: at(today) });
+  startPageViewJobs(dal);
+  await firstFlush.promise;
+  let stopped = false;
+  const stopping = stopPageViewJobs(dal).then(() => {
+    stopped = true;
+  });
+  try {
+    recordAgentRead({ pageId: quiet.id, lang: 'en', at: at(today) });
+    await setImmediate();
+    assert.equal(stopped, false);
+    assert.equal(flushes, 1);
+  } finally {
+    release.resolve();
+    await stopping;
+  }
+  assert.equal(flushes, 2);
+  assert.equal(hasPendingPageViews(), false);
+  assert.equal(await getPageAgentReads(dal, quiet.id, { from: today, to: today }), 2);
 });

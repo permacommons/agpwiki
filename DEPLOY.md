@@ -302,10 +302,11 @@ npm run export-pageviews
 ```
 
 Each run closes every finished UTC day that is still open (a day can be
-closed from 00:15 UTC the next day, once the last counts are written),
-then writes each missing daily file and, once a month's last day is
-closed, the month's file. Existing archives are kept, and a run after
-downtime catches up on missing files. If a manual run overlaps the timer,
+closed from 00:15 UTC the next day), then writes each missing daily file.
+Once the month's last day passes the closing cutoff, it combines that
+month's daily files into a monthly archive, even if the last day had no
+traffic. Existing archives are kept, and a run after downtime catches up
+on missing files. If a manual run overlaps the timer,
 PostgreSQL serializes day closure and file publication. The files go to
 `public/downloads/pageviews/` (config `pageViews.downloadPath`), served at
 `/static/downloads/pageviews/`. Each run checks that `index.html` lists the

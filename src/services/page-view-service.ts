@@ -1,3 +1,4 @@
+import config from 'config';
 import type { DataAccessLayer } from 'rev-dal/lib/model-types';
 
 import {
@@ -50,6 +51,7 @@ export const recordAutomatedView = ({ country, at }: { country: string; at: Date
 
 /** A page read through MCP: counted per page, apart from the views of people. */
 export const recordAgentRead = ({ pageId, lang, at }: { pageId: string; lang: string; at: Date }) => {
+  if (!config.get<boolean>('pageViews.enabled')) return;
   bump(daily, [pageId, utcDay(at), lang, AGENT_DEVICE, AGENT_SOURCE, true].join(SEP));
 };
 
