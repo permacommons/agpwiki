@@ -150,6 +150,6 @@ app.listen(port, host, error => {
   debug.app(`MCP HTTP server listening on ${host}:${port}`);
   // Agent reads are counted in memory and written by this process.
   initializePostgreSQL()
-    .then(dal => startPageViewJobs(dal, { closeDays: false }))
+    .then(dal => startPageViewJobs(dal))
     .catch(error => debug.error(`Failed to start page view counting: ${String(error)}`));
 });

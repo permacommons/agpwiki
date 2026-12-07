@@ -133,7 +133,7 @@ async function start(): Promise<void> {
   const dal = await initializePostgreSQL();
   startInfoboxRefresh(dal);
   void initializeCountryLookup();
-  startPageViewJobs(dal, { closeDays: true });
+  startPageViewJobs(dal);
 
   app.listen(port, () => {
     debug.app(`AGP Wiki listening on port ${port}`);

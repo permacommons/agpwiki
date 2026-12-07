@@ -28,9 +28,6 @@ import { flushPageViews, hasPendingPageViews } from './page-view-service.js';
 // can reach the database a little after midnight.
 const CLOSE_GRACE_MS = 15 * 60 * 1000;
 const CLOSE_LOCK_ID = 4_231_742;
-// Download files are written for recently closed days that lack one, so a
-// failed write is retried without rewriting the whole history.
-const DOWNLOAD_BACKFILL_DAYS = 62;
 
 export const getPageViewDownloadDir = () =>
   path.resolve(process.cwd(), config.get<string>('pageViews.downloadPath'));
@@ -203,17 +200,18 @@ export const monthFileName = (month: string) => `pageviews-${month}.csv.gz`;
 const lastDayOfMonth = (month: string) => addDays(`${addDays(`${month}-28`, 4).slice(0, 7)}-01`, -1);
 
 /**
- * Write the download file of each recently closed day that has none, and of
- * each month whose days are all closed.
+ * Write the download file of each closed day that has none, and of each
+ * month whose last day is closed. Files that exist are kept, so a run after
+ * downtime or a failed write catches up without rewriting the history.
  */
 export const writeMissingDownloads = async (dal: DataAccessLayer, dir = getPageViewDownloadDir()) => {
   fs.mkdirSync(dir, { recursive: true });
-  const since = addDays(utcDay(new Date()), -DOWNLOAD_BACKFILL_DAYS);
   const closed = dal.sql.table(PageViewClosedDay, 'x');
   const days = (
     await dal.sql<{ day: string }>`
-      SELECT to_char(${closed.col('day')}, 'YYYY-MM-DD') AS day FROM ${closed}
-       WHERE ${closed.col('day')} >= ${since}::date ORDER BY 1`.label('pageViews.closedDays')
+      SELECT to_char(${closed.col('day')}, 'YYYY-MM-DD') AS day FROM ${closed} ORDER BY 1`.label(
+      'pageViews.closedDays'
+    )
   ).map(row => row.day);
   const written: string[] = [];
   for (const day of days) {
@@ -263,9 +261,6 @@ ${items}
 };
 
 let flushTimer: NodeJS.Timeout | null = null;
-let closeTimer: NodeJS.Timeout | null = null;
-
-const CLOSE_CHECK_MS = 10 * 60 * 1000;
 
 const runFlush = async (dal: DataAccessLayer) => {
   if (!hasPendingPageViews()) return;
@@ -276,28 +271,15 @@ const runFlush = async (dal: DataAccessLayer) => {
   }
 };
 
-const runClose = async (dal: DataAccessLayer) => {
-  try {
-    await closeFinishedDays(dal);
-    await writeMissingDownloads(dal);
-  } catch (error) {
-    debug.error('Failed to close page view days', { error: error instanceof Error ? error : new Error(String(error)) });
-  }
-};
-
 /**
- * Write counts every minute and, when closeDays is set, close finished days.
- * Only the web process closes days; the MCP process writes its agent reads.
+ * Write counts every minute. Closing days and writing the download files
+ * is left to `npm run export-pageviews`, run in its own process, so that
+ * compressing and writing files never blocks the web or MCP server.
  */
-export const startPageViewJobs = (dal: DataAccessLayer, { closeDays }: { closeDays: boolean }) => {
+export const startPageViewJobs = (dal: DataAccessLayer) => {
   if (!config.get<boolean>('pageViews.enabled') || flushTimer) return;
   flushTimer = setInterval(() => void runFlush(dal), config.get<number>('pageViews.flushIntervalMs'));
   flushTimer.unref();
-  if (closeDays) {
-    void runClose(dal);
-    closeTimer = setInterval(() => void runClose(dal), CLOSE_CHECK_MS);
-    closeTimer.unref();
-  }
   // Counts held in memory are written before the process stops, waiting at
   // most a few seconds so that a database outage cannot block a restart.
   const flushOnExit = () => {
@@ -310,8 +292,6 @@ export const startPageViewJobs = (dal: DataAccessLayer, { closeDays }: { closeDa
 
 export const stopPageViewJobs = async (dal: DataAccessLayer) => {
   if (flushTimer) clearInterval(flushTimer);
-  if (closeTimer) clearInterval(closeTimer);
   flushTimer = null;
-  closeTimer = null;
   await runFlush(dal);
 };

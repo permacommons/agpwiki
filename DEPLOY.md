@@ -10,6 +10,7 @@ The build outputs to `dist/` with a `src/` prefix. The entrypoint is:
 - `dist/src/mcp/stdio.js` (MCP server, stdio transport)
 - `dist/src/mcp/http.js` (MCP server, Streamable HTTP transport)
 - `dist/src/scripts/process-notifications.js` (notification worker)
+- `dist/src/scripts/export-pageviews.js` (page view export, run from a timer)
 
 ## Configuration
 
@@ -285,11 +286,69 @@ This writes a redacted content-only archive to `public/downloads/dumps/`.
 ## Page view statistics
 
 The web app counts page views in memory and writes them to the database
-every minute. Shortly after midnight UTC it closes the previous day and
-writes that day's CSV file, and at the end of a month the month's file, to
-`public/downloads/pageviews/` (config `pageViews.downloadPath`), served at
-`/static/downloads/pageviews/`. The MCP process counts `wiki_readPage`
-reads the same way. Set `pageViews.enabled: false` to turn counting off.
+every minute. The MCP process counts `wiki_readPage` reads the same way.
+Set `pageViews.enabled: false` to turn counting off.
+
+Closing days and writing the download files is a separate one-shot
+command, so that compressing and writing files never runs inside the web
+or MCP server:
+
+```bash
+npm run export-pageviews
+```
+
+Each run closes every finished UTC day that is still open (a day can be
+closed from 00:15 UTC the next day, once the last counts are written),
+then writes each missing daily file and, once a month's last day is
+closed, the month's file. Files that already exist are kept, so a run
+after downtime catches up on every day missed, and running it twice does
+no harm. The files go to `public/downloads/pageviews/` (config
+`pageViews.downloadPath`), served at `/static/downloads/pageviews/`, with
+an `index.html` that lists them. The statistics pages and MCP tools read
+the database directly and do not wait for this command, but a day's small
+country counts are merged into "other" only when it closes.
+
+In production, run the built script from a systemd timer each night.
+Example service at `/etc/systemd/system/agpwiki-export-pageviews.service`:
+
+```
+[Unit]
+Description=AGP Wiki page view export
+After=network.target postgresql.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/agpwiki
+Environment=NODE_ENV=production
+Environment=NODE_CONFIG_DIR=/opt/agpwiki/config
+ExecStart=/usr/bin/node /opt/agpwiki/dist/src/scripts/export-pageviews.js
+User=agpwiki
+Group=agpwiki
+```
+
+And its timer at `/etc/systemd/system/agpwiki-export-pageviews.timer`:
+
+```
+[Unit]
+Description=Export AGP Wiki page views each night
+
+[Timer]
+OnCalendar=*-*-* 00:30:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+`Persistent=true` runs a missed export when the machine comes back up.
+Enable the timer, and run the export once by hand to check it:
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now agpwiki-export-pageviews.timer
+sudo systemctl start agpwiki-export-pageviews.service
+journalctl -u agpwiki-export-pageviews.service
+```
 
 Countries come from the client address, so Express must see the visitor's
 address and not nginx's. Behind the nginx configuration above, set

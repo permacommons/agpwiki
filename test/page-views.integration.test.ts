@@ -12,11 +12,13 @@ import express from 'express';
 import { initializePostgreSQL } from '../src/db.js';
 import { addDays, utcDay } from '../src/lib/page-views.js';
 import { createMcpServer } from '../src/mcp/core.js';
+import PageViewClosedDay from '../src/models/page-view-closed-day.js';
 import PageViewDailyCountry from '../src/models/page-view-daily-country.js';
 import { countPageViews, registerPageViewRoutes } from '../src/routes/page-views.js';
 import {
   closeFinishedDays,
   dayFileName,
+  monthFileName,
   renderPageViewCsv,
   writeMissingDownloads,
 } from '../src/services/page-view-day-service.js';
@@ -182,6 +184,26 @@ test('closing a day merges small country counts and the download hides small fig
     const file = gunzipSync(fs.readFileSync(path.join(dir, dayFileName(viewDay)))).toString('utf8');
     assert.equal(file, csv);
     assert.ok(fs.readFileSync(path.join(dir, 'index.html'), 'utf8').includes(dayFileName(viewDay)));
+    assert.deepEqual(await writeMissingDownloads(dal, dir), []);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the export catches up on old closed days without a file', async () => {
+  const dal = await getDal();
+  // A month that ended long ago, closed while the export was not running.
+  const lastDay = addDays(`${addDays(today, -200).slice(0, 7)}-01`, -1);
+  const month = lastDay.slice(0, 7);
+  for (const day of [addDays(lastDay, -1), lastDay]) {
+    await PageViewClosedDay.insertIfAbsent({ day }, { conflictFields: ['day'] });
+  }
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pageviews-'));
+  try {
+    const written = await writeMissingDownloads(dal, dir);
+    assert.ok(written.includes(dayFileName(lastDay)));
+    assert.ok(written.includes(dayFileName(addDays(lastDay, -1))));
+    assert.ok(written.includes(monthFileName(month)));
     assert.deepEqual(await writeMissingDownloads(dal, dir), []);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
