@@ -94,8 +94,12 @@ npm run list-roles
 ```bash
 npm ci
 npm run build
+NODE_ENV=production npm run update-country-db
 NODE_ENV=production npm run start
 ```
+
+The country database is optional. If you skip the download, page views
+still count and their country is shown as unknown.
 
 ## systemd (web app)
 
@@ -367,12 +371,13 @@ npm run update-country-db
 For example, from cron on the 3rd of each month:
 
 ```
-17 4 3 * * cd /srv/agpwiki && npm run -s update-country-db
+17 4 3 * * cd /opt/agpwiki && NODE_ENV=production npm run -s update-country-db
 ```
 
-The running app picks up the new file without a restart. Without the
-file, every country counts as unknown. DB-IP's licence (CC BY 4.0) asks
-for credit, which the statistics pages show.
+Install the file before starting the web app, using the same production
+configuration. If the app started without the file, restart it after the
+first download. The running app picks up later refreshes automatically.
+DB-IP's licence (CC BY 4.0) asks for credit, which the statistics pages show.
 
 ## Smoke checks
 
