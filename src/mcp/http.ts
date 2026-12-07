@@ -7,6 +7,7 @@ import type { NextFunction, Request, Response } from 'express';
 
 import debug from '../../util/debug.js';
 import { initializePostgreSQL } from '../db.js';
+import { startPageViewJobs } from '../services/page-view-day-service.js';
 import { getUserRoles } from '../services/roles.js';
 import { createMcpServer } from './core.js';
 import { authMiddleware, getAuthInfo, sendInvalidToken } from './http-auth.js';
@@ -147,4 +148,8 @@ app.listen(port, host, error => {
     process.exit(1);
   }
   debug.app(`MCP HTTP server listening on ${host}:${port}`);
+  // Agent reads are counted in memory and written by this process.
+  initializePostgreSQL()
+    .then(dal => startPageViewJobs(dal))
+    .catch(error => debug.error(`Failed to start page view counting: ${String(error)}`));
 });

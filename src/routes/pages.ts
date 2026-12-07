@@ -16,6 +16,7 @@ import {
 import { forumPageCategory } from '../lib/forum-paths.js';
 import { isArticleSlug, isDraftSlug, resolvePageAddress } from '../lib/page-address.js';
 import type { PageCheckMetrics } from '../lib/page-checks.js';
+import { kindForPageSlug } from '../lib/page-views.js';
 import { isProfileSlug, profilePath, profileSlug } from '../lib/profile-paths.js';
 import { isPromptPageSlug } from '../lib/prompt-registry.js';
 import {
@@ -142,6 +143,7 @@ import {
 } from './lib/proposal-status.js';
 import { resolveOperatorEditValidationMessage } from './lib/validation-messages.js';
 import { buildWikiLinkPreviewConfig } from './lib/wiki-link-preview.js';
+import { type PageViewTag, pageStatisticsPath } from './page-views.js';
 import { REVERT_PATH, registerRevertRoutes } from './revert.js';
 
 const { mlString } = dal;
@@ -2062,9 +2064,18 @@ export const registerPageRoutes = (app: Express) => {
             }
           : undefined
       );
+      if (isCurrentView) {
+        const pageView: PageViewTag = {
+          pageId: page.id,
+          kind: kindForPageSlug(canonicalSlug, namespace ?? null, HOME_PAGE_SLUG),
+          lang: contentLang,
+        };
+        res.locals.pageView = pageView;
+      }
       res.render('layout', {
         title: prepareTitle(profile ? profile.owner.displayName : title),
         canonicalUrl: canonicalUrlFor(slugPath(canonicalSlug)),
+        pageStatisticsUrl: isCurrentView && !isDraft ? pageStatisticsPath(canonicalSlug) : null,
         // Copied by the "Permanent link" item of the Tools menu.
         permanentLinkUrl: canonicalUrlFor(`/id/${page.id}`),
         // Old revisions, diffs, drafts, draft proposals and profiles stay out of search engines.
