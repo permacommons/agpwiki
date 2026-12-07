@@ -162,7 +162,7 @@ test('recorded views are written, added up and read back', async () => {
   assert.ok(totals.agentReads >= 1);
 });
 
-test('closing a day merges small country counts and the download hides small figures', async () => {
+test('closing a day merges small country buckets and the download labels counts below 10', async () => {
   const dal = await getDal();
   const { popular, draft } = await getFixtures();
   const closed = await closeFinishedDays(dal);
@@ -194,7 +194,9 @@ test('closing a day merges small country counts and the download hides small fig
     assert.ok(written.includes(dayFileName(viewDay)));
     const file = gunzipSync(fs.readFileSync(path.join(dir, dayFileName(viewDay)))).toString('utf8');
     assert.equal(file, csv);
-    assert.ok(fs.readFileSync(path.join(dir, 'index.html'), 'utf8').includes(dayFileName(viewDay)));
+    const index = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
+    assert.ok(index.includes(dayFileName(viewDay)));
+    assert.match(index, /small country counts can sometimes be inferred/);
     assert.deepEqual(await writeMissingDownloads(dal, dir), []);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });

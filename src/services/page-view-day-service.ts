@@ -280,6 +280,7 @@ countries with fewer than 3 views of a page on a day are merged into "other"; ro
 site-wide, with automated visits as the kind "automated". Reads through MCP have the source "agent".
 Country "ZZ" is unknown. Countries come from the free DB-IP country database
 (<a href="https://db-ip.com">IP Geolocation by DB-IP</a>, CC BY 4.0).</p>
+<p>Exact small country counts can sometimes be inferred from other published totals.</p>
 <ul>
 ${items}
 </ul>

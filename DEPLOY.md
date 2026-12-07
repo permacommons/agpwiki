@@ -311,8 +311,10 @@ PostgreSQL serializes day closure and file publication. The files go to
 `public/downloads/pageviews/` (config `pageViews.downloadPath`), served at
 `/static/downloads/pageviews/`. Each run checks that `index.html` lists the
 archives, so a retry can repair the index after a failed write. The
-statistics pages and MCP tools read the database directly. A day's small
-country counts are merged into "other" when the export closes that day.
+statistics pages and MCP tools read the database directly. At day closure,
+per-page country buckets below 3 views are merged into "other". The CSV
+shows remaining per-page country counts below 10 as `<10`. Other
+published totals can sometimes reveal the exact count by subtraction.
 
 In production, run the built script from a systemd timer each night.
 Example service at `/etc/systemd/system/agpwiki-export-pageviews.service`:

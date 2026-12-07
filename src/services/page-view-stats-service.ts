@@ -26,7 +26,7 @@ export interface DayRange {
 
 export type PageBreakdown = 'device' | 'source' | 'lang' | 'signedIn';
 
-/** A count shown to the public: exact, or only known to be below the threshold. */
+/** The count or threshold marker returned in public results. */
 export type PublishedCount = { views: number } | { fewerThan: number };
 
 export const publishCount = (views: number): PublishedCount =>
@@ -94,8 +94,7 @@ export const getPageAllTimeViews = async (_dal: DataAccessLayer, pageId: string)
 
 /**
  * Views of a page by country. Countries with fewer views than the publishing
- * threshold, and those merged when their day closed, are added up into one
- * figure, so that no small count is shown.
+ * threshold, and those merged when their day closed, are included in otherViews.
  */
 export const getPageCountryViews = async (_dal: DataAccessLayer, pageId: string, range: DayRange) => {
   const { between } = PageViewDailyCountry.ops;
