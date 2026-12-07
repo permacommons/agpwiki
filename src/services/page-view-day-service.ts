@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
 import config from 'config';
+import type { PoolClient } from 'pg';
 import type { DataAccessLayer } from 'rev-dal/lib/model-types';
 
 import debug from '../../util/debug.js';
@@ -27,7 +28,7 @@ import { flushPageViews, hasPendingPageViews } from './page-view-service.js';
 // Counts are flushed every minute, so a view from the last moments of a day
 // can reach the database a little after midnight.
 const CLOSE_GRACE_MS = 15 * 60 * 1000;
-const CLOSE_LOCK_ID = 4_231_742;
+const PAGE_VIEW_EXPORT_LOCK_ID = 4_231_742;
 
 export const getPageViewDownloadDir = () =>
   path.resolve(process.cwd(), config.get<string>('pageViews.downloadPath'));
@@ -44,10 +45,7 @@ export const closeFinishedDays = async (dal: DataAccessLayer, now = new Date()):
   const daily = dal.sql.table(PageViewDaily, 'd');
   const closed = dal.sql.table(PageViewClosedDay, 'x');
   return dal.transaction(async client => {
-    const lock = await dal.sql<{ locked: boolean }>`SELECT pg_try_advisory_xact_lock(${CLOSE_LOCK_ID}) AS locked`
-      .withTransaction(client)
-      .first();
-    if (!lock?.locked) return [];
+    await dal.sql`SELECT pg_advisory_xact_lock(${PAGE_VIEW_EXPORT_LOCK_ID})`.withTransaction(client);
     const pending = await dal.sql<{ day: string }>`
       SELECT day FROM (
         SELECT to_char(${site.col('day')}, 'YYYY-MM-DD') AS day FROM ${site} WHERE ${site.col('day')} < ${lastOpenDay}::date
@@ -99,7 +97,7 @@ export const PAGE_VIEW_CSV_HEADER = [
  * Drafts are left out, and a page's count in one country below the
  * publishing threshold is written as "<10".
  */
-export const renderPageViewCsv = async (dal: DataAccessLayer, from: string, to: string) => {
+export const renderPageViewCsv = async (dal: DataAccessLayer, client: PoolClient, from: string, to: string) => {
   const p = dal.sql.table(WikiPage, 'p');
   const d = dal.sql.table(PageViewDaily, 'd');
   const c = dal.sql.table(PageViewDailyCountry, 'c');
@@ -122,7 +120,9 @@ export const renderPageViewCsv = async (dal: DataAccessLayer, from: string, to: 
       FROM ${d} JOIN ${p} ON ${p.col('id')} = ${d.col('pageId')} AND ${p.current()}
      WHERE ${d.col('day')} BETWEEN ${from}::date AND ${to}::date
        AND NOT (${p.col('namespace')} IS NOT NULL AND ${p.col('namespace')} = ANY(${unpublished}::text[]))
-     ORDER BY 1, 3, 5, 6, 7, 8`.label('pageViews.csvPages');
+     ORDER BY 1, 3, 5, 6, 7, 8`
+    .withTransaction(client)
+    .label('pageViews.csvPages');
   const countryRows = await dal.sql<{
     day: string;
     pageId: string;
@@ -136,7 +136,9 @@ export const renderPageViewCsv = async (dal: DataAccessLayer, from: string, to: 
       FROM ${c} JOIN ${p} ON ${p.col('id')} = ${c.col('pageId')} AND ${p.current()}
      WHERE ${c.col('day')} BETWEEN ${from}::date AND ${to}::date
        AND NOT (${p.col('namespace')} IS NOT NULL AND ${p.col('namespace')} = ANY(${unpublished}::text[]))
-     ORDER BY 1, 3, 5`.label('pageViews.csvCountries');
+     ORDER BY 1, 3, 5`
+    .withTransaction(client)
+    .label('pageViews.csvCountries');
   const siteRows = await dal.sql<{
     day: string;
     kind: string;
@@ -151,7 +153,9 @@ export const renderPageViewCsv = async (dal: DataAccessLayer, from: string, to: 
            ${s.col('views')} AS views
       FROM ${s}
      WHERE ${s.col('day')} BETWEEN ${from}::date AND ${to}::date
-     ORDER BY 1, 2, 3, 4, 5, 6`.label('pageViews.csvSite');
+     ORDER BY 1, 2, 3, 4, 5, 6`
+    .withTransaction(client)
+    .label('pageViews.csvSite');
 
   let csv = toCsvLine([...PAGE_VIEW_CSV_HEADER]);
   for (const row of pageRows) {
@@ -204,34 +208,37 @@ const lastDayOfMonth = (month: string) => addDays(`${addDays(`${month}-28`, 4).s
  * month whose last day is closed. Files that exist are kept, so a run after
  * downtime or a failed write catches up without rewriting the history.
  */
-export const writeMissingDownloads = async (dal: DataAccessLayer, dir = getPageViewDownloadDir()) => {
-  fs.mkdirSync(dir, { recursive: true });
-  const closed = dal.sql.table(PageViewClosedDay, 'x');
-  const days = (
-    await dal.sql<{ day: string }>`
-      SELECT to_char(${closed.col('day')}, 'YYYY-MM-DD') AS day FROM ${closed} ORDER BY 1`.label(
-      'pageViews.closedDays'
-    )
-  ).map(row => row.day);
-  const written: string[] = [];
-  for (const day of days) {
-    const file = path.join(dir, dayFileName(day));
-    if (fs.existsSync(file)) continue;
-    writeAtomically(file, gzipSync(await renderPageViewCsv(dal, day, day)));
-    written.push(path.basename(file));
-  }
-  const closedSet = new Set(days);
-  for (const month of new Set(days.map(day => day.slice(0, 7)))) {
-    const last = lastDayOfMonth(month);
-    if (!closedSet.has(last)) continue;
-    const file = path.join(dir, monthFileName(month));
-    if (fs.existsSync(file)) continue;
-    writeAtomically(file, gzipSync(await renderPageViewCsv(dal, `${month}-01`, last)));
-    written.push(path.basename(file));
-  }
-  if (written.length) writeDownloadIndex(dir);
-  return written;
-};
+export const writeMissingDownloads = (dal: DataAccessLayer, dir = getPageViewDownloadDir()) =>
+  dal.transaction(async client => {
+    // Keep the file checks, writes, and index update serialized across processes.
+    await dal.sql`SELECT pg_advisory_xact_lock(${PAGE_VIEW_EXPORT_LOCK_ID})`.withTransaction(client);
+    fs.mkdirSync(dir, { recursive: true });
+    const closed = dal.sql.table(PageViewClosedDay, 'x');
+    const days = (
+      await dal.sql<{ day: string }>`
+        SELECT to_char(${closed.col('day')}, 'YYYY-MM-DD') AS day FROM ${closed} ORDER BY 1`
+        .withTransaction(client)
+        .label('pageViews.closedDays')
+    ).map(row => row.day);
+    const written: string[] = [];
+    for (const day of days) {
+      const file = path.join(dir, dayFileName(day));
+      if (fs.existsSync(file)) continue;
+      writeAtomically(file, gzipSync(await renderPageViewCsv(dal, client, day, day)));
+      written.push(path.basename(file));
+    }
+    const closedSet = new Set(days);
+    for (const month of new Set(days.map(day => day.slice(0, 7)))) {
+      const last = lastDayOfMonth(month);
+      if (!closedSet.has(last)) continue;
+      const file = path.join(dir, monthFileName(month));
+      if (fs.existsSync(file)) continue;
+      writeAtomically(file, gzipSync(await renderPageViewCsv(dal, client, `${month}-01`, last)));
+      written.push(path.basename(file));
+    }
+    writeDownloadIndex(dir);
+    return written;
+  });
 
 const writeDownloadIndex = (dir: string) => {
   const files = fs
@@ -257,7 +264,9 @@ ${items}
 </ul>
 </body></html>
 `;
-  writeAtomically(path.join(dir, 'index.html'), Buffer.from(html));
+  const indexFile = path.join(dir, 'index.html');
+  if (fs.existsSync(indexFile) && fs.readFileSync(indexFile, 'utf8') === html) return;
+  writeAtomically(indexFile, Buffer.from(html));
 };
 
 let flushTimer: NodeJS.Timeout | null = null;

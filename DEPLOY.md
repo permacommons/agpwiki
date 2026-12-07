@@ -300,13 +300,14 @@ npm run export-pageviews
 Each run closes every finished UTC day that is still open (a day can be
 closed from 00:15 UTC the next day, once the last counts are written),
 then writes each missing daily file and, once a month's last day is
-closed, the month's file. Files that already exist are kept, so a run
-after downtime catches up on every day missed, and running it twice does
-no harm. The files go to `public/downloads/pageviews/` (config
-`pageViews.downloadPath`), served at `/static/downloads/pageviews/`, with
-an `index.html` that lists them. The statistics pages and MCP tools read
-the database directly and do not wait for this command, but a day's small
-country counts are merged into "other" only when it closes.
+closed, the month's file. Existing archives are kept, and a run after
+downtime catches up on missing files. If a manual run overlaps the timer,
+PostgreSQL serializes day closure and file publication. The files go to
+`public/downloads/pageviews/` (config `pageViews.downloadPath`), served at
+`/static/downloads/pageviews/`. Each run checks that `index.html` lists the
+archives, so a retry can repair the index after a failed write. The
+statistics pages and MCP tools read the database directly. A day's small
+country counts are merged into "other" when the export closes that day.
 
 In production, run the built script from a systemd timer each night.
 Example service at `/etc/systemd/system/agpwiki-export-pageviews.service`:

@@ -169,7 +169,7 @@ test('closing a day merges small country counts and the download hides small fig
   const countries = await getPageCountryViews(dal, popular.id, { from: viewDay, to: viewDay });
   assert.deepEqual(countries, { countries: [{ country: 'DE', views: 13 }], otherViews: 3 });
 
-  const csv = await renderPageViewCsv(dal, viewDay, viewDay);
+  const csv = await dal.transaction(client => renderPageViewCsv(dal, client, viewDay, viewDay));
   assert.match(csv, /^date,page_id,page,kind,language,device,source,signed_in,country,views\n/);
   assert.ok(csv.includes(`${viewDay},${popular.id},${popular.slug},article,,,,,DE,13\n`));
   assert.ok(csv.includes(`${viewDay},${popular.id},${popular.slug},article,,,,,other,<10\n`));
@@ -190,7 +190,7 @@ test('closing a day merges small country counts and the download hides small fig
   }
 });
 
-test('the export catches up on old closed days without a file', async () => {
+test('overlapping exports write missing historical files once', async () => {
   const dal = await getDal();
   // A month that ended long ago, closed while the export was not running.
   const lastDay = addDays(`${addDays(today, -200).slice(0, 7)}-01`, -1);
@@ -200,11 +200,34 @@ test('the export catches up on old closed days without a file', async () => {
   }
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pageviews-'));
   try {
-    const written = await writeMissingDownloads(dal, dir);
+    const [first, second] = await Promise.all([writeMissingDownloads(dal, dir), writeMissingDownloads(dal, dir)]);
+    assert.equal([first, second].filter(files => files.length > 0).length, 1);
+    const written = [...first, ...second];
     assert.ok(written.includes(dayFileName(lastDay)));
     assert.ok(written.includes(dayFileName(addDays(lastDay, -1))));
     assert.ok(written.includes(monthFileName(month)));
     assert.deepEqual(await writeMissingDownloads(dal, dir), []);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('retrying after an index write fails lists the existing exports', async () => {
+  const dal = await getDal();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pageviews-'));
+  try {
+    const index = path.join(dir, 'index.html');
+    const indexTemp = `${index}.tmp`;
+    fs.writeFileSync(index, '<ul></ul>');
+    fs.mkdirSync(indexTemp);
+
+    await assert.rejects(writeMissingDownloads(dal, dir), { code: 'EISDIR' });
+    assert.ok(fs.existsSync(path.join(dir, dayFileName(viewDay))));
+    assert.equal(fs.readFileSync(index, 'utf8'), '<ul></ul>');
+
+    fs.rmdirSync(indexTemp);
+    assert.deepEqual(await writeMissingDownloads(dal, dir), []);
+    assert.ok(fs.readFileSync(index, 'utf8').includes(dayFileName(viewDay)));
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
