@@ -2681,6 +2681,7 @@ button {
   color: var(--muted);
 }
 .markdown-preview-body {
+  display: flow-root;
   padding: 0.9rem 1rem;
 }
 .markdown-preview-empty,
