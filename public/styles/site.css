@@ -2310,6 +2310,7 @@ pre.diff ins {
   word-break: break-all;
 }
 .article-draft-notice {
+  box-sizing: border-box;
   display: flex;
   gap: 0.75rem;
   align-items: flex-start;
@@ -2684,6 +2685,7 @@ button {
   color: var(--muted);
 }
 .markdown-preview-body {
+  display: flow-root;
   padding: 0.9rem 1rem;
 }
 .markdown-preview-empty,
@@ -3303,8 +3305,11 @@ altcha-widget {
    Media (![Alt](/media/<slug>){size=N caption="..."}) — Wikimedia Commons embeds.
    - figure.media.media-image-flow: small figure floated right (default
      for ≤ MEDIA_HERO_THRESHOLD_PX); text wraps Wikipedia-style.
-   - figure.media.media-image-hero: column-wide centered block (for
-     larger sizes, e.g., 800).
+   - figure.media.media-image-side: mid-size figure; floats right on
+     wide screens, hanging into the space beside the capped text column,
+     and renders like a hero elsewhere.
+   - figure.media.media-image-hero: centered block (for larger sizes,
+     e.g., 800), centered on the text column.
    - img.media-inline: figureless thumbnail for mid-paragraph embeds.
    - <figcaption>: caption text on top, attribution as a smaller line below.
    ────────────────────────────────────────────────────────────────────── */
@@ -3324,6 +3329,34 @@ altcha-widget {
   width: fit-content;
   text-align: center;
   clear: both;
+}
+/* The renderer passes the image's width, so the figure matches it (padding
+   and border included) and long captions wrap instead of widening it. */
+.article figure.media.media-image-hero,
+.article figure.media.media-image-side,
+.markdown-preview-body figure.media.media-image-hero,
+.markdown-preview-body figure.media.media-image-side,
+.home-welcome-markdown figure.media.media-image-hero,
+.home-welcome-markdown figure.media.media-image-side {
+  --media-figure-width: calc(var(--media-width, 100%) + 1rem + 2px);
+  box-sizing: border-box;
+  width: var(--media-figure-width);
+}
+/* Text lines stop at 54rem (`.article > *`) while the article area can be
+   wider, so centering in the article would push the figure off the text's
+   axis. */
+.article > figure.media.media-image-hero,
+.article > figure.media.media-image-side {
+  margin-left: max(0px, calc((min(100%, 54rem) - var(--media-figure-width)) / 2));
+  margin-right: auto;
+}
+@media (min-width: 80rem) {
+  .article figure.media.media-image-side,
+  .markdown-preview-body figure.media.media-image-side {
+    float: right;
+    clear: right;
+    margin: 0.25rem 0 1rem 1.5rem;
+  }
 }
 .article figure.media.media-image-flow,
 .markdown-preview-body figure.media.media-image-flow,
