@@ -257,6 +257,7 @@
       pageInvalid: 'Ця категорія тем не дозволяє пов’язану сторінку.',
       titleRequired: 'Введи заголовок теми.',
       bodyRequired: 'Введи повідомлення.',
+      unsupportedImageSource: 'Використай зображення з цього сайту або зображення, доступне через HTTPS на одному з цих доменів: {{domains}}.',
     },
     comment: {
       unknownOperator: 'Невідомий оператор',
@@ -813,6 +814,7 @@
     },
     callback: {
       title: 'Зворотний виклик OAuth',
+      continue: 'Продовжити',
       codeLabel: 'Код авторизації:',
       noCode: 'Код авторизації не повернуто.',
       stateLabel: 'Стан: <code>{{state}}</code>',

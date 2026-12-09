@@ -527,7 +527,8 @@
       "pageNotFoundOptional": "The selected policy page could not be found.",
       "pageInvalid": "This thread category does not allow a linked page.",
       "titleRequired": "Enter a thread title.",
-      "bodyRequired": "Enter a message."
+      "bodyRequired": "Enter a message.",
+      "unsupportedImageSource": "Use a local image or an HTTPS image from one of these domains: {{domains}}."
     },
     "comment": {
       "unknownOperator": "Unknown operator",
@@ -1151,6 +1152,7 @@
     },
     "callback": {
       "title": "OAuth callback",
+      "continue": "Continue",
       "codeLabel": "Authorization code:",
       "noCode": "No authorization code returned.",
       "stateLabel": "State: <code>{{state}}</code>"

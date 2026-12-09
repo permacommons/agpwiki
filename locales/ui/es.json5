@@ -256,6 +256,7 @@
       pageInvalid: 'Esta categoría de temas no permite una página vinculada.',
       titleRequired: 'Introduce un título para el tema.',
       bodyRequired: 'Introduce un mensaje.',
+      unsupportedImageSource: 'Usa una imagen de este sitio o una imagen por HTTPS de uno de estos dominios: {{domains}}.',
     },
     comment: {
       unknownOperator: 'Operador desconocido',
@@ -809,6 +810,7 @@
     },
     callback: {
       title: 'Callback de OAuth',
+      continue: 'Continuar',
       codeLabel: 'Código de autorización:',
       noCode: 'No se devolvió código de autorización.',
       stateLabel: 'Estado: <code>{{state}}</code>',

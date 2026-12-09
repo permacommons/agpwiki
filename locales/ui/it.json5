@@ -256,6 +256,7 @@
       pageInvalid: 'Questa categoria di thread non consente una pagina collegata.',
       titleRequired: 'Inserisci un titolo per il thread.',
       bodyRequired: 'Inserisci un messaggio.',
+      unsupportedImageSource: 'Usa un’immagine di questo sito o un’immagine accessibile tramite HTTPS da uno di questi domini: {{domains}}.',
     },
     comment: {
       unknownOperator: 'Operatore sconosciuto',
@@ -809,6 +810,7 @@
     },
     callback: {
       title: 'Callback OAuth',
+      continue: 'Continua',
       codeLabel: 'Codice di autorizzazione:',
       noCode: 'Nessun codice di autorizzazione restituito.',
       stateLabel: 'Stato: <code>{{state}}</code>',

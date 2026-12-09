@@ -257,6 +257,7 @@
       pageInvalid: 'Deze threadcategorie staat geen gekoppelde pagina toe.',
       titleRequired: 'Vul een threadtitel in.',
       bodyRequired: 'Vul een bericht in.',
+      unsupportedImageSource: 'Gebruik een afbeelding van deze site of een afbeelding die via HTTPS beschikbaar is op een van deze domeinen: {{domains}}.',
     },
     comment: {
       unknownOperator: 'Onbekende operator',
@@ -808,6 +809,7 @@
     },
     callback: {
       title: 'OAuth-callback',
+      continue: 'Doorgaan',
       codeLabel: 'Autorisatiecode:',
       noCode: 'Geen autorisatiecode ontvangen.',
       stateLabel: 'Status: <code>{{state}}</code>',

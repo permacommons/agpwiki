@@ -257,6 +257,7 @@
       pageInvalid: 'Ta kategorija niti ne dovoljuje povezane strani.',
       titleRequired: 'Vnesite naslov niti.',
       bodyRequired: 'Vnesite sporočilo.',
+      unsupportedImageSource: 'Uporabite sliko s tega spletnega mesta ali sliko, dostopno prek HTTPS na eni od teh domen: {{domains}}.',
     },
     comment: {
       unknownOperator: 'Neznan operater',
@@ -813,6 +814,7 @@
     },
     callback: {
       title: 'OAuth povratni klic',
+      continue: 'Nadaljuj',
       codeLabel: 'Koda avtorizacije:',
       noCode: 'Koda avtorizacije ni bila vrnjena.',
       stateLabel: 'Stanje: <code>{{state}}</code>',

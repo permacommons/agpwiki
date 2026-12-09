@@ -74,6 +74,7 @@ export const resolveScopes = (requestedScopes: string[]) => {
 export const hashClientSecret = (secret: string) => hashToken(secret);
 
 export const PROTECTED_RESOURCE_METADATA_PATH = '/.well-known/oauth-protected-resource/mcp';
+export const OAUTH_AUTHORIZE_PATH = '/tool/oauth/authorize';
 
 type RequestOrigin = {
   protocol: string;

@@ -257,6 +257,7 @@
       pageInvalid: 'Tämä ketjuluokka ei salli linkitettyä sivua.',
       titleRequired: 'Anna ketjulle otsikko.',
       bodyRequired: 'Anna viesti.',
+      unsupportedImageSource: 'Käytä tämän sivuston kuvaa tai HTTPS-kuvaa jostakin näistä verkkotunnuksista: {{domains}}.',
     },
     comment: {
       unknownOperator: 'Tuntematon operaattori',
@@ -809,6 +810,7 @@
     },
     callback: {
       title: 'OAuth-paluu',
+      continue: 'Jatka',
       codeLabel: 'Valtuutuskoodi:',
       noCode: 'Valtuutuskoodia ei palautettu.',
       stateLabel: 'Tila: <code>{{state}}</code>',

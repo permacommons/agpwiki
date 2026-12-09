@@ -256,6 +256,7 @@
       pageInvalid: '此主題分類不允許關聯頁面。',
       titleRequired: '請輸入主題標題。',
       bodyRequired: '請輸入訊息。',
+      unsupportedImageSource: '請使用本站的圖片，或使用以下任一網域透過 HTTPS 提供的圖片：{{domains}}。',
     },
     comment: {
       unknownOperator: '未知操作員',
@@ -807,6 +808,7 @@
     },
     callback: {
       title: 'OAuth 回呼',
+      continue: '繼續',
       codeLabel: '授權碼：',
       noCode: '未返回授權碼。',
       stateLabel: '狀態：<code>{{state}}</code>',

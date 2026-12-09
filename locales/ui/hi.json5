@@ -257,6 +257,7 @@
       pageInvalid: 'यह थ्रेड श्रेणी लिंक किए गए पृष्ठ की अनुमति नहीं देती।',
       titleRequired: 'थ्रेड का शीर्षक दर्ज करें।',
       bodyRequired: 'एक संदेश दर्ज करें।',
+      unsupportedImageSource: 'इस साइट की कोई छवि या इनमें से किसी एक डोमेन से HTTPS पर उपलब्ध छवि का उपयोग करें: {{domains}}।',
     },
     comment: {
       unknownOperator: 'अज्ञात ऑपरेटर',
@@ -809,6 +810,7 @@
     },
     callback: {
       title: 'OAuth कॉलबैक',
+      continue: 'जारी रखें',
       codeLabel: 'प्राधिकरण कोड:',
       noCode: 'कोई प्राधिकरण कोड प्राप्त नहीं हुआ।',
       stateLabel: 'स्थिति: <code>{{state}}</code>',

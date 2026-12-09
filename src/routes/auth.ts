@@ -1,5 +1,6 @@
 import type { Express, Request, Response } from 'express';
 
+import { OAUTH_AUTHORIZE_PATH } from '../auth/oauth.js';
 import { verifyPassword } from '../auth/password.js';
 import {
   clearSessionCookie,
@@ -24,6 +25,7 @@ import {
 } from '../services/password-reset.js';
 import { consumeRateLimit, getRateLimitKey } from '../services/request-rate-limit.js';
 import { prependAccountBanner, renderAccountBanner } from './lib/account-banner.js';
+import { allowOAuthPopup } from './security-headers.js';
 
 const renderAuthLayout = (res: Response, title: string, bodyHtml: string) => {
   res.render('layout', {
@@ -91,6 +93,13 @@ const getSafeRedirect = (value: string | null) => {
   return value;
 };
 
+const allowOAuthLoginPopup = (res: Response, redirectTo: string | null) => {
+  const path = redirectTo?.split(/[?#]/, 1)[0].toLowerCase();
+  if (path === OAUTH_AUTHORIZE_PATH || path === `${OAUTH_AUTHORIZE_PATH}/`) {
+    allowOAuthPopup(res);
+  }
+};
+
 const requireAuthUser = async (req: Request, res: Response) => {
   const session = await resolveSessionUser(req);
   if (!session) {
@@ -123,6 +132,7 @@ export const registerAuthRoutes = (app: Express) => {
     const redirectTo = getSafeRedirect(
       typeof req.query.redirect === 'string' ? req.query.redirect : null
     );
+    allowOAuthLoginPopup(res, redirectTo);
     const emailConfirmed = req.query.emailConfirmed === '1';
     const passwordReset = req.query[PASSWORD_RESET_QUERY_KEY] === '1';
     const session = await resolveSessionUser(req);
@@ -163,6 +173,7 @@ export const registerAuthRoutes = (app: Express) => {
     const identifier = String(req.body.identifier ?? '').trim();
     const password = String(req.body.password ?? '');
     const redirectTo = getSafeRedirect(String(req.body.redirect ?? '').trim()) ?? null;
+    allowOAuthLoginPopup(res, redirectTo);
     const loginRateLimit = consumeRateLimit('login', getRateLimitKey(req, 'login'));
 
     if (!loginRateLimit.allowed) {

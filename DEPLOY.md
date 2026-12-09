@@ -149,6 +149,19 @@ server {
 }
 ```
 
+The web app and the MCP server send their own security headers
+(`Content-Security-Policy`, `Strict-Transport-Security`,
+`X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`,
+`Permissions-Policy`, `Cross-Origin-Opener-Policy`; see `security.headers`
+in `config/default.json5`). Don't add the same headers with `add_header`
+in nginx: browsers would see two copies, and two CSP headers are both
+enforced. Adding `server_tokens off;` to the `http` block hides the nginx
+version.
+
+To try a change to the Content-Security-Policy without enforcing it, set
+`security.headers.cspReportOnly: true`; violations then show in the
+browser console only.
+
 ## HTTPS (certbot + nginx)
 
 Quick start with Let’s Encrypt:

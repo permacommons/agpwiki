@@ -256,6 +256,7 @@
       pageInvalid: 'このスレッドカテゴリではページを関連付けられません。',
       titleRequired: 'スレッドのタイトルを入力してください。',
       bodyRequired: 'メッセージを入力してください。',
+      unsupportedImageSource: 'このサイトの画像か、次のいずれかのドメインから HTTPS で取得できる画像を使用してください：{{domains}}。',
     },
     comment: {
       unknownOperator: '不明なオペレーター',
@@ -807,6 +808,7 @@
     },
     callback: {
       title: 'OAuthコールバック',
+      continue: '続ける',
       codeLabel: '認証コード:',
       noCode: '認証コードが返されませんでした。',
       stateLabel: '状態: <code>{{state}}</code>',

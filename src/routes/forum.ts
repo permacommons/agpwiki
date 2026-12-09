@@ -83,7 +83,7 @@ import {
   renderMarkdownPreviewHtml,
 } from './lib/markdown-preview.js';
 import { renderNotFound } from './lib/not-found.js';
-import { resolveForumValidationMessage } from './lib/validation-messages.js';
+import { resolveForumImageValidationMessage, resolveForumValidationMessage } from './lib/validation-messages.js';
 
 const { mlString } = dal;
 
@@ -742,7 +742,9 @@ export const registerForumRoutes = (app: Express) => {
         renderCommentEditPage(req, res, originalComment, {
           body: typeof req.body?.body === 'string' ? req.body.body : '',
           language: getSelectedLanguage(req, resLocale(req)),
-          errorMessage: req.t(error instanceof ValidationError ? 'operatorEdit.validation.generic' : 'forum.editConflict'),
+          errorMessage: error instanceof ValidationError
+            ? resolveForumImageValidationMessage(req.t, error) ?? req.t('operatorEdit.validation.generic')
+            : req.t('forum.editConflict'),
         });
         return;
       }

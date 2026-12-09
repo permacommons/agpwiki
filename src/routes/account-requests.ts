@@ -1,5 +1,5 @@
 import type { Express, Request, Response } from 'express';
-
+import { layoutAssets } from '../asset-urls.js';
 import { hashPassword } from '../auth/password.js';
 import { createSession, resolveSessionUser, setSessionCookie } from '../auth/session.js';
 import { initializePostgreSQL } from '../db.js';
@@ -26,6 +26,7 @@ import {
 import { consumeRateLimit, getRateLimitKey } from '../services/request-rate-limit.js';
 import { getUserRoles, hasRole, SITE_ADMIN_ROLE } from '../services/roles.js';
 import { prependAccountBanner } from './lib/account-banner.js';
+import { requestScriptNonceAttr } from './security-headers.js';
 
 const ACCOUNT_REVIEW_PATH = '/tool/review-accounts';
 const ACCOUNT_REVIEW_PAGE_SIZE = 100;
@@ -47,10 +48,16 @@ const renderToolLayout = (res: Response, title: string, bodyHtml: string) => {
 const renderError = (message: string) =>
   `<div class="form-error">${escapeHtml(message)}</div>`;
 
-const renderAltchaWidget = () =>
+// Pinned with a subresource integrity hash so a change on the CDN cannot
+// alter the script; the nonce lets it through the Content-Security-Policy
+// without allowing the whole CDN host.
+const ALTCHA_SCRIPT_URL = 'https://cdn.jsdelivr.net/npm/altcha@2.3.0/dist/altcha.min.js';
+const ALTCHA_SCRIPT_INTEGRITY = 'sha384-8I1KL049hNSwGKuCu/6NlGM1rfkVTfw/5bVzUFNvxO3XLV3isCJR1s5pTyuE2Zuo';
+
+const renderAltchaWidget = (res: Response | undefined) =>
   isAltchaEnabled()
     ? `<altcha-widget challengeurl="/tool/altcha-challenge"></altcha-widget>
-<script async defer src="https://cdn.jsdelivr.net/npm/altcha/dist/altcha.min.js" type="module"></script>`
+<script async defer src="${ALTCHA_SCRIPT_URL}" integrity="${ALTCHA_SCRIPT_INTEGRITY}" crossorigin="anonymous" type="module"${requestScriptNonceAttr(res)}></script>`
     : '';
 
 const renderCreateAccountForm = (
@@ -85,7 +92,7 @@ const renderCreateAccountForm = (
       <span>${req.t('account.form.password')}</span>
       <input type="password" name="password" autocomplete="new-password" required />
     </label>
-    ${renderAltchaWidget()}
+    ${renderAltchaWidget(req.res)}
     <div class="form-actions">
       <button type="submit">${req.t('account.create.submit')}</button>
     </div>
@@ -414,45 +421,7 @@ const renderAccountReviewPage = async (req: Request, res: Response) => {
     </div>
   </div>
 </div>
-<script>
-(() => {
-  const root = document.querySelector('[data-account-review-root]');
-  if (!root) return;
-  const checkboxes = [...root.querySelectorAll('[data-account-review-checkbox]')];
-  const pageToggle = root.querySelector('[data-account-review-toggle-page]');
-  const selectedCount = root.querySelector('[data-account-review-selected-count]');
-  const pluralRules = new Intl.PluralRules(document.documentElement.lang || undefined);
-  const updateSelectedCount = () => {
-    if (!selectedCount) return;
-    const count = checkboxes.filter(checkbox => checkbox.checked).length;
-    const template =
-      pluralRules.select(count) === 'one'
-        ? selectedCount.dataset.selectedCountOne
-        : selectedCount.dataset.selectedCountOther;
-    selectedCount.textContent = (template ?? '').replace('{{count}}', String(count));
-  };
-  const setChecked = predicate => {
-    checkboxes.forEach(checkbox => {
-      checkbox.checked = predicate(checkbox);
-    });
-    if (pageToggle) {
-      pageToggle.checked = checkboxes.length > 0 && checkboxes.every(checkbox => checkbox.checked);
-    }
-    updateSelectedCount();
-  };
-  root.querySelector('[data-account-review-select-all]')?.addEventListener('click', () => setChecked(() => true));
-  root.querySelector('[data-account-review-select-unverified]')?.addEventListener('click', () => setChecked(checkbox => checkbox.dataset.emailVerified !== 'true'));
-  root.querySelector('[data-account-review-clear]')?.addEventListener('click', () => setChecked(() => false));
-  pageToggle?.addEventListener('change', () => setChecked(() => pageToggle.checked));
-  checkboxes.forEach(checkbox => checkbox.addEventListener('change', () => {
-    if (pageToggle) {
-      pageToggle.checked = checkboxes.length > 0 && checkboxes.every(entry => entry.checked);
-    }
-    updateSelectedCount();
-  }));
-  updateSelectedCount();
-})();
-</script>`;
+<script src="${layoutAssets.accountReviewJs}" defer></script>`;
 
   renderToolLayout(res, req.t('account.review.title'), bodyHtml);
 };

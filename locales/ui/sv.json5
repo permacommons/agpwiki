@@ -257,6 +257,7 @@
       pageInvalid: 'Den här trådkategorin tillåter inte en länkad sida.',
       titleRequired: 'Ange en trådtitel.',
       bodyRequired: 'Ange ett meddelande.',
+      unsupportedImageSource: 'Använd en bild från den här webbplatsen eller en bild som är tillgänglig via HTTPS på någon av följande domäner: {{domains}}.',
     },
     comment: {
       unknownOperator: 'Okänd operatör',
@@ -809,6 +810,7 @@
     },
     callback: {
       title: 'OAuth-återanrop',
+      continue: 'Fortsätt',
       codeLabel: 'Auktoriseringskod:',
       noCode: 'Ingen auktoriseringskod returnerades.',
       stateLabel: 'Status: <code>{{state}}</code>',

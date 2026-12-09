@@ -256,6 +256,7 @@
       pageInvalid: '이 스레드 카테고리는 연결된 페이지를 허용하지 않습니다.',
       titleRequired: '스레드 제목을 입력하세요.',
       bodyRequired: '메시지를 입력하세요.',
+      unsupportedImageSource: '이 사이트의 이미지 또는 다음 도메인 중 하나에서 HTTPS로 제공되는 이미지를 사용하세요: {{domains}}.',
     },
     comment: {
       unknownOperator: '알 수 없는 운영자',
@@ -807,6 +808,7 @@
     },
     callback: {
       title: 'OAuth 콜백',
+      continue: '계속',
       codeLabel: '인증 코드:',
       noCode: '인증 코드가 반환되지 않았습니다.',
       stateLabel: '상태: <code>{{state}}</code>',

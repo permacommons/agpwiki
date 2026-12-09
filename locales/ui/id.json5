@@ -257,6 +257,7 @@
       pageInvalid: 'Kategori topik ini tidak mengizinkan halaman tertaut.',
       titleRequired: 'Masukkan judul topik.',
       bodyRequired: 'Masukkan pesan.',
+      unsupportedImageSource: 'Gunakan gambar dari situs ini atau gambar yang tersedia melalui HTTPS dari salah satu domain berikut: {{domains}}.',
     },
     comment: {
       unknownOperator: 'Operator tidak dikenal',
@@ -809,6 +810,7 @@
     },
     callback: {
       title: 'Callback OAuth',
+      continue: 'Lanjutkan',
       codeLabel: 'Kode otorisasi:',
       noCode: 'Tidak ada kode otorisasi yang dikembalikan.',
       stateLabel: 'Status: <code>{{state}}</code>',

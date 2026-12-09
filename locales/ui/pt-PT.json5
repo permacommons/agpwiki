@@ -256,6 +256,7 @@
       pageInvalid: 'Esta categoria de tópicos não permite uma página associada.',
       titleRequired: 'Introduz um título para o tópico.',
       bodyRequired: 'Introduz uma mensagem.',
+      unsupportedImageSource: 'Usa uma imagem deste site ou uma imagem disponível por HTTPS num destes domínios: {{domains}}.',
     },
     comment: {
       unknownOperator: 'Operador desconhecido',
@@ -809,6 +810,7 @@
     },
     callback: {
       title: 'Retorno de chamada OAuth',
+      continue: 'Continuar',
       codeLabel: 'Código de autorização:',
       noCode: 'Nenhum código de autorização retornado.',
       stateLabel: 'Estado: <code>{{state}}</code>',

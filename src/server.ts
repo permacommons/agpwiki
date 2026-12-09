@@ -28,6 +28,7 @@ import { registerOAuthRoutes } from './routes/oauth.js';
 import { countPageViews, registerPageViewDownloads, registerPageViewRoutes } from './routes/page-views.js';
 import { registerPageRoutes } from './routes/pages.js';
 import { registerSearchRoutes } from './routes/search.js';
+import { securityHeaders } from './routes/security-headers.js';
 import { registerSettingsRoutes } from './routes/settings.js';
 import { registerToolRoutes } from './routes/tools.js';
 import { getAccountLifecycleState } from './services/account-lifecycle.js';
@@ -42,10 +43,12 @@ import { getStaticCacheControl } from './static-cache.js';
 
 const app = express();
 app.set('trust proxy', config.get<boolean | string | number | string[]>('server.trustProxy'));
+app.disable('x-powered-by');
 app.set('view engine', 'hbs');
 app.set('views', path.resolve(process.cwd(), 'views'));
 
 app.use((_req, _res, next) => runInRequestScope(next));
+app.use(securityHeaders);
 app.use(cookieParser());
 app.use(express.urlencoded({ extended: true }));
 app.use(express.json());

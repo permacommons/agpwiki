@@ -257,6 +257,7 @@
       pageInvalid: 'Ez a témakategória nem engedélyez kapcsolt oldalt.',
       titleRequired: 'Adj meg témacímet.',
       bodyRequired: 'Adj meg üzenetet.',
+      unsupportedImageSource: 'Használj egy képet erről a webhelyről, vagy egy HTTPS-en elérhető képet az alábbi tartományok egyikéről: {{domains}}.',
     },
     comment: {
       unknownOperator: 'Ismeretlen operátor',
@@ -809,6 +810,7 @@
     },
     callback: {
       title: 'OAuth-visszahívás',
+      continue: 'Folytatás',
       codeLabel: 'Engedélyezési kód:',
       noCode: 'Nem érkezett engedélyezési kód.',
       stateLabel: 'Állapot: <code>{{state}}</code>',

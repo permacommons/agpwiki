@@ -141,7 +141,7 @@ import {
   renderProposalParts,
   renderProposalStatusForm,
 } from './lib/proposal-status.js';
-import { resolveOperatorEditValidationMessage } from './lib/validation-messages.js';
+import { resolveForumImageValidationMessage, resolveOperatorEditValidationMessage } from './lib/validation-messages.js';
 import { buildWikiLinkPreviewConfig } from './lib/wiki-link-preview.js';
 import { type PageViewTag, pageStatisticsPath } from './page-views.js';
 import { REVERT_PATH, registerRevertRoutes } from './revert.js';
@@ -1490,7 +1490,8 @@ export const registerPageRoutes = (app: Express) => {
         return;
       }
       if (error instanceof ValidationError) {
-        res.status(400).type('text').send(req.t('signoff.reply.invalid'));
+        const message = resolveForumImageValidationMessage(req.t, error) ?? req.t('signoff.reply.invalid');
+        res.status(400).type('text').send(message);
         return;
       }
       console.error('Failed to save reply:', error);
