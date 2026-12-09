@@ -9,6 +9,7 @@ import {
 } from '../lib/errors.js';
 import { forumPageCategory } from '../lib/forum-paths.js';
 import { sanitizeLocalizedMapInput } from '../lib/localized.js';
+import { validateMarkdownImageSources } from '../lib/media-validation.js';
 import { pickLocalizedText } from '../lib/notification-text.js';
 import { profileSlug } from '../lib/profile-paths.js';
 import { toAddressForm } from '../lib/slug.js';
@@ -298,12 +299,11 @@ const validateMarkdownBody = async (
     errors.add(field, 'must not be empty.', 'required');
     return;
   }
-  // Forum comments intentionally skip the article-content validators
-  // (citation refs, media refs, standard-image rejection) that
-  // wiki-page-service and blog-post-service apply. Forum is operator
-  // discussion, not encyclopedia content; informal `[@key]` mentions
-  // and screenshot-style image links are allowed here.
-  await validateLocalizedMarkdownContent({ [language]: body }, field, errors, []);
+  // Discussions allow informal citations and ordinary Markdown images.
+  // Limit image URLs to sources the browser policy permits.
+  await validateLocalizedMarkdownContent({ [language]: body }, field, errors, [
+    validateMarkdownImageSources,
+  ]);
 };
 
 export interface ForumPageTarget {

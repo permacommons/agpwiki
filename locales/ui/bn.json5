@@ -257,6 +257,7 @@
       pageInvalid: 'এই থ্রেড বিভাগে সংযুক্ত পৃষ্ঠা অনুমোদিত নয়।',
       titleRequired: 'থ্রেডের শিরোনাম লিখুন।',
       bodyRequired: 'একটি বার্তা লিখুন।',
+      unsupportedImageSource: 'এই সাইটের কোনো ছবি অথবা এই ডোমেইনগুলোর কোনো একটি থেকে HTTPS-এর মাধ্যমে পাওয়া ছবি ব্যবহার করুন: {{domains}}।',
     },
     comment: {
       unknownOperator: 'অজানা অপারেটর',

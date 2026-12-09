@@ -257,6 +257,7 @@
       pageInvalid: 'Ĉi tiu fadena kategorio ne permesas ligitan paĝon.',
       titleRequired: 'Enigu titolon de fadeno.',
       bodyRequired: 'Enigu mesaĝon.',
+      unsupportedImageSource: 'Uzu bildon de ĉi tiu retejo aŭ HTTPS-bildon de unu el ĉi tiuj domajnoj: {{domains}}.',
     },
     comment: {
       unknownOperator: 'Nekonata funkciigisto',

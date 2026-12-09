@@ -3,6 +3,7 @@ import type Token from 'markdown-it/lib/token';
 import type { ContentValidator } from './content-validation.js';
 import type { ValidationCollector } from './errors.js';
 import { MEDIA_MAX_DISPLAY_WIDTH } from './media.js';
+import { EXTERNAL_IMAGE_DOMAINS, isAllowedMarkdownImageSource } from './security-headers.js';
 import { normalizeSlug } from './slug.js';
 
 // Strict slug pattern for media: lowercase alnum + hyphens, optional
@@ -81,10 +82,7 @@ const collectStandardImageTokens = (
   result: StandardImageRef[] = []
 ): StandardImageRef[] => {
   for (const token of tokens) {
-    // markdown-it emits `image` tokens for `![alt](url)` standard syntax.
-    // Our media plugin converts `![Alt](/media/<slug>)` images into
-    // `media` tokens before this validator runs, so any `image` token
-    // we still see here is an external URL we want to reject.
+    // The media plugin emits its own token for registered media embeds.
     if (token.type === 'image') {
       result.push({
         src: token.attrGet?.('src') ?? '',
@@ -96,6 +94,18 @@ const collectStandardImageTokens = (
     }
   }
   return result;
+};
+
+export const validateMarkdownImageSources: ContentValidator = ({ analysis, fieldLabel, errors }) => {
+  for (const { src } of collectStandardImageTokens(analysis.tokens)) {
+    if (!isAllowedMarkdownImageSource(src)) {
+      errors.add(
+        fieldLabel,
+        `Use a local image or an HTTPS image from one of these domains: ${EXTERNAL_IMAGE_DOMAINS}.`,
+        'unsupported_image_source'
+      );
+    }
+  }
 };
 
 // External image URLs are reserved — every illustration must go

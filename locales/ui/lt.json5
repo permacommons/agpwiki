@@ -257,6 +257,7 @@
       pageInvalid: 'Ši gijų kategorija neleidžia susieto puslapio.',
       titleRequired: 'Įveskite gijos pavadinimą.',
       bodyRequired: 'Įveskite žinutę.',
+      unsupportedImageSource: 'Naudokite šios svetainės paveikslėlį arba paveikslėlį, pasiekiamą per HTTPS iš vieno iš šių domenų: {{domains}}.',
     },
     comment: {
       unknownOperator: 'Nežinomas operatorius',

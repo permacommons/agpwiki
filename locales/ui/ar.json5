@@ -256,6 +256,7 @@
       pageInvalid: 'فئة الموضوع هذه لا تسمح بصفحة مرتبطة.',
       titleRequired: 'أدخل عنوان الموضوع.',
       bodyRequired: 'أدخل رسالة.',
+      unsupportedImageSource: 'استخدم صورة من هذا الموقع أو صورة عبر HTTPS من أحد هذه النطاقات: {{domains}}.',
     },
     comment: {
       unknownOperator: 'مشغل غير معروف',

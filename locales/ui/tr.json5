@@ -256,6 +256,7 @@
       pageInvalid: 'Bu başlık kategorisi bağlantılı sayfaya izin vermez.',
       titleRequired: 'Bir başlık gir.',
       bodyRequired: 'Bir mesaj gir.',
+      unsupportedImageSource: 'Bu siteden bir görsel ya da şu alan adlarından birinde HTTPS üzerinden sunulan bir görsel kullan: {{domains}}.',
     },
     comment: {
       unknownOperator: 'Bilinmeyen operatör',

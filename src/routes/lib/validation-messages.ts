@@ -1,6 +1,7 @@
 import type { Request } from 'express';
 
 import { ConflictError, type FieldError, type ValidationError } from '../../lib/errors.js';
+import { EXTERNAL_IMAGE_DOMAINS } from '../../lib/security-headers.js';
 import type { ForumCategorySlug } from '../../services/forum-service.js';
 
 const fieldHasPrefix = (field: string, prefix: string) =>
@@ -35,6 +36,14 @@ const resolveForumFieldMessage = (t: Request['t'], fieldError: FieldError) => {
   return null;
 };
 
+export const resolveForumImageValidationMessage = (t: Request['t'], error: ValidationError) => {
+  const fieldError = error.fieldErrors?.[0];
+  if (fieldError?.code === 'unsupported_image_source') {
+    return t('forum.validation.unsupportedImageSource', { domains: EXTERNAL_IMAGE_DOMAINS });
+  }
+  return null;
+};
+
 export const resolveForumValidationMessage = (
   t: Request['t'],
   error: ValidationError,
@@ -61,7 +70,9 @@ export const resolveForumValidationMessage = (
     }
   }
 
-  return resolveForumFieldMessage(t, firstFieldError) ?? error.message;
+  return resolveForumFieldMessage(t, firstFieldError) ??
+    resolveForumImageValidationMessage(t, error) ??
+    error.message;
 };
 
 export const resolveOperatorEditValidationMessage = (

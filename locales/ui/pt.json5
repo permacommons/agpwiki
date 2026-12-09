@@ -256,6 +256,7 @@
       pageInvalid: 'Esta categoria de tópico não permite uma página vinculada.',
       titleRequired: 'Digite um título para o tópico.',
       bodyRequired: 'Digite uma mensagem.',
+      unsupportedImageSource: 'Use uma imagem deste site ou uma imagem disponível via HTTPS em um destes domínios: {{domains}}.',
     },
     comment: {
       unknownOperator: 'Operador desconhecido',

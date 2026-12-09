@@ -256,6 +256,7 @@
       pageInvalid: 'Ta kategoria wątków nie pozwala na powiązaną stronę.',
       titleRequired: 'Wpisz tytuł wątku.',
       bodyRequired: 'Wpisz wiadomość.',
+      unsupportedImageSource: 'Użyj obrazu z tej witryny lub obrazu dostępnego przez HTTPS w jednej z tych domen: {{domains}}.',
     },
     comment: {
       unknownOperator: 'Nieznany operator',

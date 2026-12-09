@@ -257,6 +257,7 @@
       pageInvalid: 'Táto kategória vlákien neumožňuje prepojenú stránku.',
       titleRequired: 'Zadajte názov vlákna.',
       bodyRequired: 'Zadajte správu.',
+      unsupportedImageSource: 'Použite obrázok z tejto stránky alebo obrázok dostupný cez HTTPS z jednej z týchto domén: {{domains}}.',
     },
     comment: {
       unknownOperator: 'Neznámy operátor',

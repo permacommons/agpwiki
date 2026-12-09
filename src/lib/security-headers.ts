@@ -3,9 +3,24 @@ export type ContentSecurityPolicyOptions = {
   formActionSources?: readonly string[];
 };
 
-// Infobox images come straight from Commons thumbnails; everything else
-// (article media, fonts, scripts) is served from this origin.
-const IMAGE_HOSTS = ['https://upload.wikimedia.org'];
+const IMAGE_DOMAINS = [
+  { hostname: 'agpedia.org', includeSubdomains: false },
+  { hostname: 'wikimedia.org', includeSubdomains: true },
+];
+
+export const EXTERNAL_IMAGE_DOMAINS = IMAGE_DOMAINS.map(({ hostname }) => hostname).join(', ');
+
+const IMAGE_SOURCES = IMAGE_DOMAINS.flatMap(({ hostname, includeSubdomains }) =>
+  includeSubdomains ? [`https://${hostname}`, `https://*.${hostname}`] : [`https://${hostname}`]
+);
+
+export const isAllowedMarkdownImageSource = (src: string): boolean => {
+  const url = URL.parse(src, 'https://agpedia.org/');
+  if (!url || url.protocol !== 'https:' || url.port) return false;
+  return IMAGE_DOMAINS.some(({ hostname, includeSubdomains }) =>
+    url.hostname === hostname || (includeSubdomains && url.hostname.endsWith(`.${hostname}`))
+  );
+};
 
 export const buildContentSecurityPolicy = ({
   nonce,
@@ -17,7 +32,7 @@ export const buildContentSecurityPolicy = ({
     // Rendered markdown uses style attributes (table of contents indents,
     // figure widths), and the ALTCHA widget injects its own styles.
     "style-src 'self' 'unsafe-inline'",
-    `img-src 'self' data: ${IMAGE_HOSTS.join(' ')}`,
+    `img-src 'self' ${IMAGE_SOURCES.join(' ')}`,
     "font-src 'self'",
     "connect-src 'self'",
     // The ALTCHA widget solves its proof of work in a worker it builds

@@ -36,11 +36,16 @@ const withServer = async (app: express.Express, run: (url: string) => Promise<vo
   }
 };
 
-test('the policy allows only this origin, nonced scripts and Commons thumbnails', () => {
+test('the policy allows nonced scripts and restricts images to this origin and approved domains', () => {
   const policy = directives(buildContentSecurityPolicy({ nonce: 'abc' }));
   assert.deepEqual(policy.get('default-src'), ["'self'"]);
   assert.deepEqual(policy.get('script-src'), ["'self'", "'nonce-abc'"]);
-  assert.deepEqual(policy.get('img-src'), ["'self'", 'data:', 'https://upload.wikimedia.org']);
+  assert.deepEqual(policy.get('img-src'), [
+    "'self'",
+    'https://agpedia.org',
+    'https://wikimedia.org',
+    'https://*.wikimedia.org',
+  ]);
   assert.deepEqual(policy.get('object-src'), ["'none'"]);
   assert.deepEqual(policy.get('frame-ancestors'), ["'none'"]);
   assert.deepEqual(policy.get('form-action'), ["'self'"]);

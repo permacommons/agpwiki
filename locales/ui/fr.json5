@@ -257,6 +257,7 @@
       pageInvalid: 'Cette catégorie de fils n’autorise pas de page liée.',
       titleRequired: 'Saisis un titre de fil.',
       bodyRequired: 'Saisis un message.',
+      unsupportedImageSource: 'Utilise une image de ce site ou une image accessible en HTTPS depuis l’un de ces domaines : {{domains}}.',
     },
     comment: {
       unknownOperator: 'Opérateur inconnu',

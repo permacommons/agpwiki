@@ -256,6 +256,7 @@
       pageInvalid: '此主题分类不允许关联页面。',
       titleRequired: '请输入主题标题。',
       bodyRequired: '请输入消息。',
+      unsupportedImageSource: '请使用本站的图片，或使用以下任一域名通过 HTTPS 提供的图片：{{domains}}。',
     },
     comment: {
       unknownOperator: '未知操作员',

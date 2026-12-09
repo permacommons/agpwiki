@@ -257,6 +257,7 @@
       pageInvalid: 'یہ تھریڈ زمرہ منسلک صفحے کی اجازت نہیں دیتا۔',
       titleRequired: 'تھریڈ کا عنوان درج کریں۔',
       bodyRequired: 'ایک پیغام درج کریں۔',
+      unsupportedImageSource: 'اس سائٹ کی کوئی تصویر یا ان میں سے کسی ایک ڈومین سے HTTPS کے ذریعے دستیاب تصویر استعمال کریں: {{domains}}۔',
     },
     comment: {
       unknownOperator: 'نامعلوم آپریٹر',

@@ -257,6 +257,7 @@
       pageInvalid: 'Diese Themenkategorie erlaubt keine verknüpfte Seite.',
       titleRequired: 'Gib einen Thementitel ein.',
       bodyRequired: 'Gib eine Nachricht ein.',
+      unsupportedImageSource: 'Verwende ein Bild von dieser Website oder ein HTTPS-Bild von einer dieser Domains: {{domains}}.',
     },
     comment: {
       unknownOperator: 'Unbekannter Operator',
