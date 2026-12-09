@@ -810,6 +810,7 @@
     },
     callback: {
       title: 'OAuth-återanrop',
+      continue: 'Fortsätt',
       codeLabel: 'Auktoriseringskod:',
       noCode: 'Ingen auktoriseringskod returnerades.',
       stateLabel: 'Status: <code>{{state}}</code>',

@@ -1,3 +1,4 @@
+import config from 'config';
 import type { DataAccessLayer } from 'rev-dal/lib/data-access-layer';
 import debug from '../../util/debug.js';
 import { validateLocalizedMarkdownContent } from '../lib/content-validation.js';
@@ -302,7 +303,7 @@ const validateMarkdownBody = async (
   // Discussions allow informal citations and ordinary Markdown images.
   // Limit image URLs to sources the browser policy permits.
   await validateLocalizedMarkdownContent({ [language]: body }, field, errors, [
-    validateMarkdownImageSources,
+    validateMarkdownImageSources(new URL(config.get<string>('site.baseUrl'))),
   ]);
 };
 

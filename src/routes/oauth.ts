@@ -11,6 +11,7 @@ import {
   getOAuthConfig,
   getResourceServerUrl,
   getTokenMetadata,
+  OAUTH_AUTHORIZE_PATH,
   PROTECTED_RESOURCE_METADATA_PATH,
   parseScopeParam,
   resolveScopes,
@@ -26,7 +27,7 @@ import OAuthRefreshToken from '../models/oauth-refresh-token.js';
 import { escapeHtml, prepareTitle } from '../render.js';
 import { getAccountLifecycleState, userCanUseAgentFeatures } from '../services/account-lifecycle.js';
 import { prependAccountBanner } from './lib/account-banner.js';
-import { allowFormRedirectTo } from './security-headers.js';
+import { allowFormRedirectTo, allowOAuthPopup } from './security-headers.js';
 
 const renderOAuthLayout = (res: Response, title: string, bodyHtml: string) => {
   res.render('layout', {
@@ -73,6 +74,20 @@ const sendTokenError = (res: Response, status: number, error: string, descriptio
   });
 };
 
+const renderOAuthHandoff = (req: Request, res: Response, callbackUrl: string) => {
+  // Finish the form submission before starting a new navigation to the callback.
+  res.set({
+    'Cache-Control': 'no-store',
+    'Referrer-Policy': 'no-referrer',
+    Refresh: `0; url=${callbackUrl}`,
+  });
+  renderOAuthLayout(res, req.t('oauth.callback.title'), `<div class="tool-page">
+  <div class="form-card">
+    <p><a href="${escapeHtml(callbackUrl)}">${req.t('oauth.callback.continue')}</a></p>
+  </div>
+</div>`);
+};
+
 const redirectWithParams = (
   req: Request,
   res: Response,
@@ -86,7 +101,11 @@ const redirectWithParams = (
         url.searchParams.set(key, value);
       }
     }
-    res.redirect(302, url.toString());
+    if (req.method === 'POST' && (url.protocol === 'http:' || url.protocol === 'https:')) {
+      renderOAuthHandoff(req, res, url.href);
+      return;
+    }
+    res.redirect(302, url.href);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     renderOAuthError(req, res, `Invalid redirect URI: ${message}`);
@@ -114,7 +133,7 @@ const buildOAuthMetadata = (req: Request) => {
 
   return {
     issuer: baseUrl.origin,
-    authorization_endpoint: new URL('/tool/oauth/authorize', baseUrl).href,
+    authorization_endpoint: new URL(OAUTH_AUTHORIZE_PATH, baseUrl).href,
     token_endpoint: new URL('/tool/oauth/token', baseUrl).href,
     registration_endpoint: oauthConfig.allowDynamicClientRegistration
       ? new URL('/tool/oauth/register', baseUrl).href
@@ -158,7 +177,8 @@ export const registerOAuthRoutes = (app: Express) => {
     }
   });
 
-  app.get('/tool/oauth/authorize', async (req, res) => {
+  app.get(OAUTH_AUTHORIZE_PATH, async (req, res) => {
+    allowOAuthPopup(res);
     const responseType = pickString(req.query.response_type);
     const clientId = pickString(req.query.client_id);
     const redirectUri = pickString(req.query.redirect_uri);
@@ -246,7 +266,8 @@ export const registerOAuthRoutes = (app: Express) => {
     renderOAuthLayout(res, req.t('oauth.authorize.pageTitle'), bodyHtml);
   });
 
-  app.post('/tool/oauth/authorize', async (req, res) => {
+  app.post(OAUTH_AUTHORIZE_PATH, async (req, res) => {
+    allowOAuthPopup(res);
     const responseType = getRequestBodyValue(req, 'response_type');
     const clientId = getRequestBodyValue(req, 'client_id');
     const redirectUri = getRequestBodyValue(req, 'redirect_uri');
@@ -571,6 +592,7 @@ export const registerOAuthRoutes = (app: Express) => {
   });
 
   app.get('/tool/oauth/callback', (req, res) => {
+    allowOAuthPopup(res);
     const code = pickString(req.query.code);
     const state = pickString(req.query.state);
     const error = pickString(req.query.error);

@@ -1,6 +1,7 @@
 import './_use-database.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import config from 'config';
 import { ForbiddenError, NotFoundError, ValidationError } from '../src/lib/errors.js';
 import { FORUM_MODERATOR_ROLE, grantRoleUpsert } from '../src/services/roles.js';
 import { countPageDiscussionComments } from '../src/services/discussion-service.js';
@@ -94,6 +95,7 @@ test('Forum posts accept local and approved images and reject other embeds on wr
     ...input,
     body: [
       '![Local](/images/example.png)',
+      `![Absolute local](${new URL('/images/example.png', config.get<string>('site.baseUrl'))})`,
       '![Agpedia](https://agpedia.org/images/example.png)',
       '![Commons](https://upload.wikimedia.org/example.png)',
       '[External link](https://example.com/image.png)',

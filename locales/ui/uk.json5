@@ -814,6 +814,7 @@
     },
     callback: {
       title: 'Зворотний виклик OAuth',
+      continue: 'Продовжити',
       codeLabel: 'Код авторизації:',
       noCode: 'Код авторизації не повернуто.',
       stateLabel: 'Стан: <code>{{state}}</code>',

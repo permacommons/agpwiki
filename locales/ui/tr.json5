@@ -808,6 +808,7 @@
     },
     callback: {
       title: 'OAuth geri araması',
+      continue: 'Devam et',
       codeLabel: 'Yetkilendirme kodu:',
       noCode: 'Yetkilendirme kodu döndürülmedi.',
       stateLabel: 'Durum: <code>{{state}}</code>',

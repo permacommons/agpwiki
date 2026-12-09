@@ -1152,6 +1152,7 @@
     },
     "callback": {
       "title": "OAuth callback",
+      "continue": "Continue",
       "codeLabel": "Authorization code:",
       "noCode": "No authorization code returned.",
       "stateLabel": "State: <code>{{state}}</code>"

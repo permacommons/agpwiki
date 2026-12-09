@@ -808,6 +808,7 @@
     },
     callback: {
       title: 'OAuth কলব্যাক',
+      continue: 'চালিয়ে যান',
       codeLabel: 'অনুমোদন কোড:',
       noCode: 'কোনো অনুমোদন কোড ফেরত আসেনি।',
       stateLabel: 'অবস্থা: <code>{{state}}</code>',

@@ -809,6 +809,7 @@
     },
     callback: {
       title: 'OAuth-callback',
+      continue: 'Doorgaan',
       codeLabel: 'Autorisatiecode:',
       noCode: 'Geen autorisatiecode ontvangen.',
       stateLabel: 'Status: <code>{{state}}</code>',

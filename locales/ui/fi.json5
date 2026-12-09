@@ -810,6 +810,7 @@
     },
     callback: {
       title: 'OAuth-paluu',
+      continue: 'Jatka',
       codeLabel: 'Valtuutuskoodi:',
       noCode: 'Valtuutuskoodia ei palautettu.',
       stateLabel: 'Tila: <code>{{state}}</code>',

@@ -810,6 +810,7 @@
     },
     callback: {
       title: 'OAuth कॉलबैक',
+      continue: 'जारी रखें',
       codeLabel: 'प्राधिकरण कोड:',
       noCode: 'कोई प्राधिकरण कोड प्राप्त नहीं हुआ।',
       stateLabel: 'स्थिति: <code>{{state}}</code>',

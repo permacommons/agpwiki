@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import { json } from 'node:stream/consumers';
 import test from 'node:test';
 
 import express from 'express';
@@ -8,10 +9,11 @@ import {
   buildContentSecurityPolicy,
   buildStaticSecurityHeaders,
   formActionSourceForRedirect,
+  isAllowedMarkdownImageSource,
 } from '../src/lib/security-headers.js';
+import { createMcpHttpApp } from '../src/mcp/http-app.js';
 import {
   allowFormRedirectTo,
-  apiSecurityHeaders,
   scriptNonceAttr,
   securityHeaders,
 } from '../src/routes/security-headers.js';
@@ -52,11 +54,26 @@ test('the policy allows nonced scripts and restricts images to this origin and a
   assert.equal(policy.get('script-src')?.includes("'unsafe-inline'"), false);
 });
 
-test('form-action sources for OAuth redirects keep only the origin or scheme', () => {
-  assert.equal(formActionSourceForRedirect('https://client.example/cb?x=1'), 'https://client.example');
-  assert.equal(formActionSourceForRedirect('http://127.0.0.1:33418/callback'), 'http://127.0.0.1:33418');
+test('only non-web OAuth callback schemes extend form-action', () => {
+  assert.equal(formActionSourceForRedirect('https://client.example/cb?x=1'), null);
+  assert.equal(formActionSourceForRedirect('http://127.0.0.1:33418/callback'), null);
+  assert.equal(formActionSourceForRedirect('http://[::1]:33418/callback'), null);
   assert.equal(formActionSourceForRedirect('cursor://anysphere.cursor-mcp/oauth/callback'), 'cursor:');
   assert.equal(formActionSourceForRedirect('not a url'), null);
+});
+
+test('Markdown image validation uses the deployment origin and scheme', () => {
+  const httpsSite = new URL('https://wiki.example.org');
+  const httpSite = new URL('http://wiki.example.org:3000');
+  const commonsImage = '//upload.wikimedia.org/image.png';
+  assert.equal(isAllowedMarkdownImageSource('https://wiki.example.org/image.png', httpsSite), true);
+  assert.equal(isAllowedMarkdownImageSource('http://wiki.example.org:3000/image.png', httpSite), true);
+  assert.equal(isAllowedMarkdownImageSource('/image.png', httpSite), true);
+  assert.equal(isAllowedMarkdownImageSource(commonsImage, httpsSite), true);
+  assert.equal(isAllowedMarkdownImageSource(commonsImage, httpSite), false);
+  assert.equal(isAllowedMarkdownImageSource(`https:${commonsImage}`, httpSite), true);
+  assert.equal(isAllowedMarkdownImageSource('http://wiki.example.org:3001/image.png', httpSite), false);
+  assert.equal(isAllowedMarkdownImageSource('blob:https://wiki.example.org/image.png', httpsSite), false);
 });
 
 test('HSTS is omitted when its max age is zero', () => {
@@ -71,7 +88,7 @@ test('pages get the headers and a fresh nonce per response', async () => {
     res.send(`<script${scriptNonceAttr(res)}></script>`);
   });
   app.get('/consent', (_req, res) => {
-    allowFormRedirectTo(res, 'https://client.example/cb');
+    allowFormRedirectTo(res, 'cursor://anysphere.cursor-mcp/oauth/callback');
     res.send('ok');
   });
 
@@ -81,6 +98,7 @@ test('pages get the headers and a fresh nonce per response', async () => {
     for (const response of [first, second]) {
       assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
       assert.equal(response.headers.get('x-frame-options'), 'DENY');
+      assert.equal(response.headers.get('cross-origin-opener-policy'), 'same-origin');
       assert.equal(response.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
       assert.equal(response.headers.get('strict-transport-security'), 'max-age=31536000');
       assert.match(response.headers.get('permissions-policy') ?? '', /camera=\(\)/);
@@ -96,19 +114,38 @@ test('pages get the headers and a fresh nonce per response', async () => {
 
     const consent = await fetch(`${url}/consent`);
     const policy = directives(consent.headers.get('content-security-policy') ?? '');
-    assert.deepEqual(policy.get('form-action'), ["'self'", 'https://client.example']);
+    assert.deepEqual(policy.get('form-action'), ["'self'", 'cursor:']);
   });
 });
 
-test('API responses get the headers without a page policy', async () => {
-  const app = express();
-  app.use(apiSecurityHeaders);
-  app.get('/mcp', (_req, res) => {
-    res.json({});
+test('MCP responses get security headers even when Host validation or JSON parsing rejects', async () => {
+  const app = createMcpHttpApp({ host: '127.0.0.1' });
+  app.post('/mcp', (req, res) => {
+    res.json(req.body);
   });
   await withServer(app, async url => {
-    const response = await fetch(`${url}/mcp`);
-    assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
-    assert.equal(response.headers.get('content-security-policy'), null);
+    const cases = [
+      { body: '{}', status: 200 },
+      { body: '{', status: 400 },
+      { host: 'example.com', body: '{', status: 403 },
+    ];
+    for (const { host, body, status } of cases) {
+      const response = await new Promise<http.IncomingMessage>((resolve, reject) => {
+        const request = http.request(`${url}/mcp`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', ...(host ? { host } : {}) },
+        }, resolve);
+        request.on('error', reject);
+        request.end(body);
+      });
+      assert.equal(response.statusCode, status);
+      assert.equal(response.headers['x-content-type-options'], 'nosniff');
+      assert.equal(response.headers['strict-transport-security'], 'max-age=31536000');
+      assert.equal(response.headers['content-security-policy'], undefined);
+      assert.equal(response.headers['x-powered-by'], undefined);
+      const payload = await json(response) as { error?: { message: string } };
+      if (status === 200) assert.deepEqual(payload, {});
+      if (status === 400) assert.equal(payload.error?.message, 'Invalid request: malformed JSON.');
+    }
   });
 });

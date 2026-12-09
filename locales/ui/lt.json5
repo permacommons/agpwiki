@@ -814,6 +814,7 @@
     },
     callback: {
       title: 'OAuth grįžtamasis kvietimas',
+      continue: 'Tęsti',
       codeLabel: 'Autorizacijos kodas:',
       noCode: 'Autorizacijos kodas negrąžintas.',
       stateLabel: 'Būsena: <code>{{state}}</code>',

@@ -814,6 +814,7 @@
     },
     callback: {
       title: 'OAuth spätné volanie',
+      continue: 'Pokračovať',
       codeLabel: 'Autorizačný kód:',
       noCode: 'Nebol vrátený autorizačný kód.',
       stateLabel: 'Stav: <code>{{state}}</code>',

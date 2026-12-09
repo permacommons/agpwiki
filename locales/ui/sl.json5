@@ -814,6 +814,7 @@
     },
     callback: {
       title: 'OAuth povratni klic',
+      continue: 'Nadaljuj',
       codeLabel: 'Koda avtorizacije:',
       noCode: 'Koda avtorizacije ni bila vrnjena.',
       stateLabel: 'Stanje: <code>{{state}}</code>',

@@ -2,9 +2,10 @@ import './_use-database.js';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import http from 'node:http';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 
 import express from 'express';
+import { decodeHTML } from 'entities';
 
 import {
   computeCodeChallenge,
@@ -13,6 +14,7 @@ import {
   getTokenMetadata,
   verifyPkceChallenge,
 } from '../src/auth/oauth.js';
+import { createSession } from '../src/auth/session.js';
 import { initializePostgreSQL } from '../src/db.js';
 import { resolveAuthInfoFromToken } from '../src/mcp/auth.js';
 import AgentAccessRequest from '../src/models/agent-access-request.js';
@@ -20,7 +22,10 @@ import OAuthAccessToken from '../src/models/oauth-access-token.js';
 import OAuthClient from '../src/models/oauth-client.js';
 import OAuthRefreshToken from '../src/models/oauth-refresh-token.js';
 import User from '../src/models/user.js';
+import { registerAuthRoutes } from '../src/routes/auth.js';
 import { registerOAuthRoutes } from '../src/routes/oauth.js';
+import { securityHeaders } from '../src/routes/security-headers.js';
+import { insertTestUser, uniqueSuffix } from './_test-users.js';
 
 
 let sharedDal: Awaited<ReturnType<typeof initializePostgreSQL>> | null = null;
@@ -40,13 +45,17 @@ test.after(async () => {
 
 const makeTestServer = () => {
   const app = express();
+  app.use(securityHeaders);
   app.use(express.urlencoded({ extended: true }));
   app.use(express.json());
   // stub req.t so OAuth error paths don't throw
-  app.use((req, _res, next) => {
+  app.use((req, res, next) => {
     (req as express.Request & { t: (k: string) => string }).t = (k: string) => k;
+    res.render = ((_view: string, options: { bodyHtml: string }) =>
+      res.send(options.bodyHtml)) as express.Response['render'];
     next();
   });
+  registerAuthRoutes(app);
   registerOAuthRoutes(app);
   const server = http.createServer(app);
   return new Promise<{ url: string; close: () => Promise<void> }>((resolve, reject) => {
@@ -231,3 +240,113 @@ test('authorize rejects the plain PKCE method', async () => {
     await server.close();
   }
 });
+
+test('login preserves the opener only when returning to OAuth consent', async t => {
+  await getDal();
+  const server = await makeTestServer();
+  t.after(server.close);
+  const loginUrl = `${server.url}/tool/login`;
+  const redirect = '/tool/oauth/authorize?client_id=client';
+  const ordinaryLogin = await fetch(loginUrl);
+  assert.equal(ordinaryLogin.headers.get('cross-origin-opener-policy'), 'same-origin');
+  await ordinaryLogin.text();
+
+  const oauthLogin = await fetch(`${loginUrl}?${new URLSearchParams({ redirect })}`);
+  assert.equal(oauthLogin.headers.get('cross-origin-opener-policy'), 'unsafe-none');
+  assert.match(await oauthLogin.text(), /name="redirect" value="\/tool\/oauth\/authorize\?/);
+
+  const rejectedLogin = await fetch(loginUrl, {
+    method: 'POST',
+    body: new URLSearchParams({ redirect, identifier: 'no-such-oauth-user', password: 'bad-password' }),
+  });
+  assert.equal(rejectedLogin.headers.get('cross-origin-opener-policy'), 'unsafe-none');
+  assert.match(await rejectedLogin.text(), /auth.login.errorInvalid/);
+
+  const callback = await fetch(`${server.url}/tool/oauth/callback`);
+  assert.equal(callback.headers.get('cross-origin-opener-policy'), 'unsafe-none');
+  await callback.text();
+});
+
+const assertConsentHandoff = async (t: TestContext, redirectUri: string) => {
+  await getDal();
+  const user = await insertTestUser({ prefix: 'consentoauth', emailVerified: true, approvedAt: new Date() });
+  const { token } = await createSession(user.id);
+  const clientId = `test-consent-client-${uniqueSuffix()}`;
+  const verifier = randomBytes(32).toString('base64url');
+  await OAuthClient.create({
+    clientId,
+    clientName: 'OAuth Consent Test Client',
+    redirectUris: [redirectUri],
+    grantTypes: ['authorization_code'],
+    tokenEndpointAuthMethod: 'none',
+    createdAt: new Date(),
+  });
+
+  const server = await makeTestServer();
+  t.after(server.close);
+  const authorizeUrl = `${server.url}/tool/oauth/authorize`;
+  const cookie = `agpwiki_session=${token}`;
+  const state = 'state & client/callback';
+  const params = new URLSearchParams({
+    response_type: 'code',
+    client_id: clientId,
+    redirect_uri: redirectUri,
+    code_challenge: computeCodeChallenge(verifier),
+    state,
+  });
+  const consent = await fetch(`${authorizeUrl}?${params}`, { headers: { cookie } });
+  assert.equal(consent.status, 200);
+  assert.equal(consent.headers.get('cross-origin-opener-policy'), 'unsafe-none');
+  assert.match(consent.headers.get('content-security-policy') ?? '', /form-action 'self';/);
+  assert.match(await consent.text(), /<form method="post"/);
+
+  for (const decision of ['deny', 'approve']) {
+    const body = new URLSearchParams(params);
+    body.set('decision', decision);
+    const response = await fetch(authorizeUrl, {
+      method: 'POST',
+      headers: { cookie },
+      body,
+      redirect: 'manual',
+    });
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('cross-origin-opener-policy'), 'unsafe-none');
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.equal(response.headers.get('referrer-policy'), 'no-referrer');
+    const refresh = response.headers.get('refresh');
+    assert.ok(refresh?.startsWith('0; url='));
+    const callback = new URL(refresh.slice('0; url='.length));
+    const handoffLink = (await response.text()).match(/<a href="([^"]+)">oauth.callback.continue<\/a>/);
+    assert.ok(handoffLink);
+    assert.equal(decodeHTML(handoffLink[1]), callback.href);
+    assert.equal(callback.origin, new URL(redirectUri).origin);
+    assert.equal(callback.pathname, '/callback');
+    assert.equal(callback.searchParams.get('existing'), '1');
+    assert.equal(callback.searchParams.get('state'), state);
+    if (decision === 'deny') {
+      assert.equal(callback.searchParams.get('error'), 'access_denied');
+      assert.equal(callback.searchParams.has('code'), false);
+    } else {
+      const code = callback.searchParams.get('code');
+      assert.ok(code);
+      const tokenResponse = await fetch(`${server.url}/tool/oauth/token`, {
+        method: 'POST',
+        body: new URLSearchParams({
+          grant_type: 'authorization_code',
+          client_id: clientId,
+          redirect_uri: redirectUri,
+          code,
+          code_verifier: verifier,
+        }),
+      });
+      assert.equal(tokenResponse.status, 200);
+      assert.ok((await tokenResponse.json()).access_token);
+    }
+  }
+};
+
+test('IPv6 consent returns approval and denial through a same-origin handoff', t =>
+  assertConsentHandoff(t, 'http://[::1]:49152/callback?existing=1'));
+
+test('HTTPS consent returns approval and denial through a same-origin handoff', t =>
+  assertConsentHandoff(t, 'https://client.example/callback?existing=1'));

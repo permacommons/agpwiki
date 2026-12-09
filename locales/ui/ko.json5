@@ -808,6 +808,7 @@
     },
     callback: {
       title: 'OAuth 콜백',
+      continue: '계속',
       codeLabel: '인증 코드:',
       noCode: '인증 코드가 반환되지 않았습니다.',
       stateLabel: '상태: <code>{{state}}</code>',

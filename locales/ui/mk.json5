@@ -810,6 +810,7 @@
     },
     callback: {
       title: 'OAuth повратен повик',
+      continue: 'Продолжи',
       codeLabel: 'Код за авторизација:',
       noCode: 'Не е вратен код за авторизација.',
       stateLabel: 'Состојба: <code>{{state}}</code>',

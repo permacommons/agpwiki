@@ -807,6 +807,7 @@
     },
     callback: {
       title: 'OAuth-Rückruf',
+      continue: 'Weiter',
       codeLabel: 'Autorisierungscode:',
       noCode: 'Kein Autorisierungscode zurückgegeben.',
       stateLabel: 'Status: <code>{{state}}</code>',

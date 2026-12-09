@@ -810,6 +810,7 @@
     },
     callback: {
       title: 'OAuth-visszahívás',
+      continue: 'Folytatás',
       codeLabel: 'Engedélyezési kód:',
       noCode: 'Nem érkezett engedélyezési kód.',
       stateLabel: 'Állapot: <code>{{state}}</code>',

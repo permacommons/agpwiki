@@ -61,6 +61,12 @@ export const securityHeaders = (_req: Request, res: Response, next: NextFunction
   next();
 };
 
+export const allowOAuthPopup = (res: Response) => {
+  if (res.hasHeader('Cross-Origin-Opener-Policy')) {
+    res.setHeader('Cross-Origin-Opener-Policy', 'unsafe-none');
+  }
+};
+
 /** Lets a form on this response submit to a page that redirects to `redirectUri`. */
 export const allowFormRedirectTo = (res: Response, redirectUri: string) => {
   const source = formActionSourceForRedirect(redirectUri);

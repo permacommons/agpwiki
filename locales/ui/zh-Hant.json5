@@ -808,6 +808,7 @@
     },
     callback: {
       title: 'OAuth 回呼',
+      continue: '繼續',
       codeLabel: '授權碼：',
       noCode: '未返回授權碼。',
       stateLabel: '狀態：<code>{{state}}</code>',

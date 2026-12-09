@@ -810,6 +810,7 @@
     },
     callback: {
       title: 'Callback OAuth',
+      continue: 'Lanjutkan',
       codeLabel: 'Kode otorisasi:',
       noCode: 'Tidak ada kode otorisasi yang dikembalikan.',
       stateLabel: 'Status: <code>{{state}}</code>',

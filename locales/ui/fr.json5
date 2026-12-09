@@ -811,6 +811,7 @@
     },
     callback: {
       title: 'Rappel OAuth',
+      continue: 'Continuer',
       codeLabel: "Code d'autorisation :",
       noCode: "Aucun code d'autorisation retourné.",
       stateLabel: 'État : <code>{{state}}</code>',

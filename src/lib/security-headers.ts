@@ -14,9 +14,11 @@ const IMAGE_SOURCES = IMAGE_DOMAINS.flatMap(({ hostname, includeSubdomains }) =>
   includeSubdomains ? [`https://${hostname}`, `https://*.${hostname}`] : [`https://${hostname}`]
 );
 
-export const isAllowedMarkdownImageSource = (src: string): boolean => {
-  const url = URL.parse(src, 'https://agpedia.org/');
-  if (!url || url.protocol !== 'https:' || url.port) return false;
+export const isAllowedMarkdownImageSource = (src: string, publicUrl: URL): boolean => {
+  const url = URL.parse(src, publicUrl);
+  if (!url || (url.protocol !== 'http:' && url.protocol !== 'https:')) return false;
+  if (url.origin === publicUrl.origin) return true;
+  if (url.protocol !== 'https:' || url.port) return false;
   return IMAGE_DOMAINS.some(({ hostname, includeSubdomains }) =>
     url.hostname === hostname || (includeSubdomains && url.hostname.endsWith(`.${hostname}`))
   );
@@ -46,19 +48,12 @@ export const buildContentSecurityPolicy = ({
 
 const SCHEME_PATTERN = /^[a-z][a-z0-9+.-]*:$/;
 
-// A form whose submission redirects elsewhere (the OAuth consent form
-// redirects to the client) is checked against form-action at the
-// redirect target too, so that target must be listed.
+// HTTP(S) OAuth callbacks use a separate navigation so the form policy
+// does not constrain the client's subsequent redirects.
 export const formActionSourceForRedirect = (redirectUri: string): string | null => {
-  let url: URL;
-  try {
-    url = new URL(redirectUri);
-  } catch {
-    return null;
-  }
-  const protocol = url.protocol.toLowerCase();
-  if (protocol === 'http:' || protocol === 'https:') return url.origin;
-  return SCHEME_PATTERN.test(protocol) ? protocol : null;
+  const url = URL.parse(redirectUri);
+  if (!url || url.protocol === 'http:' || url.protocol === 'https:') return null;
+  return SCHEME_PATTERN.test(url.protocol) ? url.protocol : null;
 };
 
 export const PERMISSIONS_POLICY = [

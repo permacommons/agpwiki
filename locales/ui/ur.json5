@@ -810,6 +810,7 @@
     },
     callback: {
       title: 'OAuth واپسی',
+      continue: 'جاری رکھیں',
       codeLabel: 'اجازت کا کوڈ:',
       noCode: 'اجازت کا کوڈ واپس نہیں آیا۔',
       stateLabel: 'حالت: <code>{{state}}</code>',

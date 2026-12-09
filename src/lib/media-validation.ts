@@ -96,17 +96,18 @@ const collectStandardImageTokens = (
   return result;
 };
 
-export const validateMarkdownImageSources: ContentValidator = ({ analysis, fieldLabel, errors }) => {
-  for (const { src } of collectStandardImageTokens(analysis.tokens)) {
-    if (!isAllowedMarkdownImageSource(src)) {
-      errors.add(
-        fieldLabel,
-        `Use a local image or an HTTPS image from one of these domains: ${EXTERNAL_IMAGE_DOMAINS}.`,
-        'unsupported_image_source'
-      );
+export const validateMarkdownImageSources = (publicUrl: URL): ContentValidator =>
+  ({ analysis, fieldLabel, errors }) => {
+    for (const { src } of collectStandardImageTokens(analysis.tokens)) {
+      if (!isAllowedMarkdownImageSource(src, publicUrl)) {
+        errors.add(
+          fieldLabel,
+          `Use a local image or an HTTPS image from one of these domains: ${EXTERNAL_IMAGE_DOMAINS}.`,
+          'unsupported_image_source'
+        );
+      }
     }
-  }
-};
+  };
 
 // External image URLs are reserved — every illustration must go
 // through the media surface (media_create then `![Alt](/media/<slug>)`

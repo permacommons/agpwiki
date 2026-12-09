@@ -814,6 +814,7 @@
     },
     callback: {
       title: 'رد اتصال OAuth',
+      continue: 'متابعة',
       codeLabel: 'رمز التخويل:',
       noCode: 'لم يتم إرجاع رمز تخويل.',
       stateLabel: 'الحالة: <code>{{state}}</code>',

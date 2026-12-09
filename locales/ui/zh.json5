@@ -808,6 +808,7 @@
     },
     callback: {
       title: 'OAuth 回调',
+      continue: '继续',
       codeLabel: '授权码：',
       noCode: '未返回授权码。',
       stateLabel: '状态：<code>{{state}}</code>',

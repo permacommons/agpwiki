@@ -813,6 +813,7 @@
     },
     callback: {
       title: 'Обратный вызов OAuth',
+      continue: 'Продолжить',
       codeLabel: 'Код авторизации:',
       noCode: 'Код авторизации не возвращен.',
       stateLabel: 'Состояние: <code>{{state}}</code>',

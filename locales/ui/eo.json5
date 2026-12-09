@@ -808,6 +808,7 @@
     },
     callback: {
       title: 'OAuth-retvoko',
+      continue: 'Daŭrigi',
       codeLabel: 'Rajtigkodo:',
       noCode: 'Neniu rajtigkodo estis redonita.',
       stateLabel: 'Stato: <code>{{state}}</code>',

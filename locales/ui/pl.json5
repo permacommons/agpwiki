@@ -812,6 +812,7 @@
     },
     callback: {
       title: 'Callback OAuth',
+      continue: 'Kontynuuj',
       codeLabel: 'Kod autoryzacji:',
       noCode: 'Nie zwrócono kodu autoryzacji.',
       stateLabel: 'Stan: <code>{{state}}</code>',
