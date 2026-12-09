@@ -5,6 +5,7 @@ import type { NextFunction, Request, Response } from 'express';
 import {
   buildContentSecurityPolicy,
   buildStaticSecurityHeaders,
+  type ContentSecurityPolicyOptions,
   formActionSourceForRedirect,
 } from '../lib/security-headers.js';
 
@@ -28,11 +29,12 @@ export const getSecurityHeadersConfig = (): SecurityHeadersConfig => {
 const cspHeaderName = (settings: SecurityHeadersConfig) =>
   settings.cspReportOnly ? 'Content-Security-Policy-Report-Only' : 'Content-Security-Policy';
 
-const setContentSecurityPolicy = (res: Response, formActionSources: readonly string[] = []) => {
+const setContentSecurityPolicy = (res: Response, overrides: ContentSecurityPolicyOptions = {}) => {
   const settings = getSecurityHeadersConfig();
-  const nonce = res.locals.cspNonce;
-  if (!settings.enabled || typeof nonce !== 'string' || !nonce) return;
-  res.setHeader(cspHeaderName(settings), buildContentSecurityPolicy({ nonce, formActionSources }));
+  if (!settings.enabled) return;
+  const options = { ...res.locals.cspOptions, ...overrides } as ContentSecurityPolicyOptions;
+  res.locals.cspOptions = options;
+  res.setHeader(cspHeaderName(settings), buildContentSecurityPolicy(options));
 };
 
 const setStaticSecurityHeaders = (res: Response, settings: SecurityHeadersConfig) => {
@@ -50,14 +52,10 @@ export const apiSecurityHeaders = (_req: Request, res: Response, next: NextFunct
 
 export const securityHeaders = (_req: Request, res: Response, next: NextFunction) => {
   const settings = getSecurityHeadersConfig();
-  if (!settings.enabled) {
-    res.locals.cspNonce = '';
-    next();
-    return;
+  if (settings.enabled) {
+    setStaticSecurityHeaders(res, settings);
+    setContentSecurityPolicy(res);
   }
-  setStaticSecurityHeaders(res, settings);
-  res.locals.cspNonce = randomBytes(16).toString('base64');
-  setContentSecurityPolicy(res);
   next();
 };
 
@@ -70,10 +68,13 @@ export const allowOAuthPopup = (res: Response) => {
 /** Lets a form on this response submit to a page that redirects to `redirectUri`. */
 export const allowFormRedirectTo = (res: Response, redirectUri: string) => {
   const source = formActionSourceForRedirect(redirectUri);
-  if (source) setContentSecurityPolicy(res, [source]);
+  if (source) setContentSecurityPolicy(res, { formActionSources: [source] });
 };
 
-export const scriptNonceAttr = (res: Response | undefined): string => {
-  const nonce = res?.locals.cspNonce;
-  return typeof nonce === 'string' && nonce ? ` nonce="${nonce}"` : '';
+export const requestScriptNonceAttr = (res: Response | undefined): string => {
+  const options = res?.locals.cspOptions as ContentSecurityPolicyOptions | undefined;
+  if (!res || !options) return '';
+  const nonce = options.nonce ?? randomBytes(16).toString('base64');
+  if (!options.nonce) setContentSecurityPolicy(res, { nonce });
+  return ` nonce="${nonce}"`;
 };

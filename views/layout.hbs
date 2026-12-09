@@ -11,7 +11,7 @@
     <link rel="icon" type="image/svg+xml" href="{{{assets.iconSvg}}}" />
     <link rel="stylesheet" href="{{{assets.siteCss}}}" />
     {{!-- Progressive enhancement hooks: .js-enabled hides no-js-only fallbacks, noscript hides requires-js controls. --}}
-    <script nonce="{{cspNonce}}">document.documentElement.classList.add('js-enabled');</script>
+    <script>document.documentElement.classList.add('js-enabled');</script>
     <noscript><style>.requires-js { display: none !important; }</style></noscript>
   </head>
   <body

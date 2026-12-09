@@ -82,14 +82,13 @@ const collectStandardImageTokens = (
   result: StandardImageRef[] = []
 ): StandardImageRef[] => {
   for (const token of tokens) {
-    // The media plugin emits its own token for registered media embeds.
     if (token.type === 'image') {
       result.push({
         src: token.attrGet?.('src') ?? '',
         alt: token.content ?? '',
       });
-    }
-    if (token.children?.length) {
+      // Image children render as alt text.
+    } else if (token.children?.length) {
       collectStandardImageTokens(token.children, result);
     }
   }

@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import http from 'node:http';
 import { json } from 'node:stream/consumers';
 import test from 'node:test';
 
 import express from 'express';
 
+import { initializeI18n, i18next } from '../src/i18n.js';
 import {
   buildContentSecurityPolicy,
   buildStaticSecurityHeaders,
@@ -12,9 +14,9 @@ import {
   isAllowedMarkdownImageSource,
 } from '../src/lib/security-headers.js';
 import { createMcpHttpApp } from '../src/mcp/http-app.js';
+import { registerAccountRequestRoutes } from '../src/routes/account-requests.js';
 import {
   allowFormRedirectTo,
-  scriptNonceAttr,
   securityHeaders,
 } from '../src/routes/security-headers.js';
 
@@ -41,7 +43,9 @@ const withServer = async (app: express.Express, run: (url: string) => Promise<vo
 test('the policy allows nonced scripts and restricts images to this origin and approved domains', () => {
   const policy = directives(buildContentSecurityPolicy({ nonce: 'abc' }));
   assert.deepEqual(policy.get('default-src'), ["'self'"]);
-  assert.deepEqual(policy.get('script-src'), ["'self'", "'nonce-abc'"]);
+  const scriptSources = policy.get('script-src') ?? [];
+  assert.equal(scriptSources[0], "'self'");
+  assert.equal(scriptSources[2], "'nonce-abc'");
   assert.deepEqual(policy.get('img-src'), [
     "'self'",
     'https://agpedia.org',
@@ -81,20 +85,41 @@ test('HSTS is omitted when its max age is zero', () => {
   assert.equal(buildStaticSecurityHeaders({ hstsMaxAgeSeconds: 0 })['Strict-Transport-Security'], undefined);
 });
 
-test('pages get the headers and a fresh nonce per response', async () => {
+test('ordinary HTML revalidates with a CSP hash and signup scripts get fresh nonces', async () => {
+  await initializeI18n();
   const app = express();
+  app.set('view engine', 'hbs');
   app.use(securityHeaders);
+  app.use((req, _res, next) => {
+    req.t = i18next.getFixedT('en');
+    next();
+  });
   app.get('/', (_req, res) => {
-    res.send(`<script${scriptNonceAttr(res)}></script>`);
+    res.render('layout', { title: 'Stable page', bodyHtml: '<p>Unchanged.</p>' });
   });
   app.get('/consent', (_req, res) => {
     allowFormRedirectTo(res, 'cursor://anysphere.cursor-mcp/oauth/callback');
     res.send('ok');
   });
+  registerAccountRequestRoutes(app);
 
   await withServer(app, async url => {
     const first = await fetch(`${url}/`);
-    const second = await fetch(`${url}/`);
+    const etag = first.headers.get('etag');
+    assert.equal(first.status, 200);
+    assert.ok(etag);
+    const second = await fetch(`${url}/`, {
+      cache: 'force-cache',
+      headers: { 'if-none-match': etag },
+    });
+    assert.equal(second.status, 304);
+    assert.equal(second.headers.get('etag'), etag);
+    assert.equal(await second.text(), '');
+
+    const html = await first.text();
+    const inlineScript = html.match(/<script>([^<]+)<\/script>/)?.[1];
+    assert.ok(inlineScript?.includes("classList.add('js-enabled')"));
+    const hash = createHash('sha256').update(inlineScript).digest('base64');
     for (const response of [first, second]) {
       assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
       assert.equal(response.headers.get('x-frame-options'), 'DENY');
@@ -102,15 +127,22 @@ test('pages get the headers and a fresh nonce per response', async () => {
       assert.equal(response.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
       assert.equal(response.headers.get('strict-transport-security'), 'max-age=31536000');
       assert.match(response.headers.get('permissions-policy') ?? '', /camera=\(\)/);
+      const policy = directives(response.headers.get('content-security-policy') ?? '');
+      assert.deepEqual(policy.get('script-src'), ["'self'", `'sha256-${hash}'`]);
     }
-    const nonceOf = async (response: Response) => {
+    const signupNonce = async () => {
+      const response = await fetch(`${url}/tool/create-account`);
       const policy = response.headers.get('content-security-policy') ?? '';
       const nonce = /'nonce-([^']+)'/.exec(policy)?.[1];
+      assert.equal(response.status, 200);
       assert.ok(nonce);
-      assert.equal(await response.text(), `<script nonce="${nonce}"></script>`);
+      assert.ok(directives(policy).get('script-src')?.includes(`'sha256-${hash}'`));
+      const signupHtml = await response.text();
+      const widgetScript = signupHtml.match(/<script[^>]+altcha\.min\.js[^>]+>/)?.[0];
+      assert.ok(widgetScript?.includes(` nonce="${nonce}"`));
       return nonce;
     };
-    assert.notEqual(await nonceOf(first), await nonceOf(second));
+    assert.notEqual(await signupNonce(), await signupNonce());
 
     const consent = await fetch(`${url}/consent`);
     const policy = directives(consent.headers.get('content-security-policy') ?? '');

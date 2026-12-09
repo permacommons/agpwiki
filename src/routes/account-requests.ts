@@ -26,7 +26,7 @@ import {
 import { consumeRateLimit, getRateLimitKey } from '../services/request-rate-limit.js';
 import { getUserRoles, hasRole, SITE_ADMIN_ROLE } from '../services/roles.js';
 import { prependAccountBanner } from './lib/account-banner.js';
-import { scriptNonceAttr } from './security-headers.js';
+import { requestScriptNonceAttr } from './security-headers.js';
 
 const ACCOUNT_REVIEW_PATH = '/tool/review-accounts';
 const ACCOUNT_REVIEW_PAGE_SIZE = 100;
@@ -57,7 +57,7 @@ const ALTCHA_SCRIPT_INTEGRITY = 'sha384-8I1KL049hNSwGKuCu/6NlGM1rfkVTfw/5bVzUFNv
 const renderAltchaWidget = (res: Response | undefined) =>
   isAltchaEnabled()
     ? `<altcha-widget challengeurl="/tool/altcha-challenge"></altcha-widget>
-<script async defer src="${ALTCHA_SCRIPT_URL}" integrity="${ALTCHA_SCRIPT_INTEGRITY}" crossorigin="anonymous" type="module"${scriptNonceAttr(res)}></script>`
+<script async defer src="${ALTCHA_SCRIPT_URL}" integrity="${ALTCHA_SCRIPT_INTEGRITY}" crossorigin="anonymous" type="module"${requestScriptNonceAttr(res)}></script>`
     : '';
 
 const renderCreateAccountForm = (

@@ -1,7 +1,10 @@
 export type ContentSecurityPolicyOptions = {
-  nonce: string;
+  nonce?: string;
   formActionSources?: readonly string[];
 };
+
+// The fixed inline script in views/layout.hbs must keep ordinary page bodies cacheable.
+const LAYOUT_SCRIPT_HASH = "'sha256-47Y7xRUIVXITmosjladRK60OPYEE3BWeBiiCmfU0d8s='";
 
 const IMAGE_DOMAINS = [
   { hostname: 'agpedia.org', includeSubdomains: false },
@@ -27,10 +30,12 @@ export const isAllowedMarkdownImageSource = (src: string, publicUrl: URL): boole
 export const buildContentSecurityPolicy = ({
   nonce,
   formActionSources = [],
-}: ContentSecurityPolicyOptions): string =>
-  [
+}: ContentSecurityPolicyOptions = {}): string => {
+  const scriptSources = ["'self'", LAYOUT_SCRIPT_HASH];
+  if (nonce) scriptSources.push(`'nonce-${nonce}'`);
+  return [
     "default-src 'self'",
-    `script-src 'self' 'nonce-${nonce}'`,
+    `script-src ${scriptSources.join(' ')}`,
     // Rendered markdown uses style attributes (table of contents indents,
     // figure widths), and the ALTCHA widget injects its own styles.
     "style-src 'self' 'unsafe-inline'",
@@ -45,6 +50,7 @@ export const buildContentSecurityPolicy = ({
     ["form-action 'self'", ...formActionSources].join(' '),
     "frame-ancestors 'none'",
   ].join('; ');
+};
 
 const SCHEME_PATTERN = /^[a-z][a-z0-9+.-]*:$/;
 

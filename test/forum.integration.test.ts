@@ -98,6 +98,7 @@ test('Forum posts accept local and approved images and reject other embeds on wr
       `![Absolute local](${new URL('/images/example.png', config.get<string>('site.baseUrl'))})`,
       '![Agpedia](https://agpedia.org/images/example.png)',
       '![Commons](https://upload.wikimedia.org/example.png)',
+      '![Nested ![alt text](https://example.com/inner.png)](https://agpedia.org/images/outer.png)',
       '[External link](https://example.com/image.png)',
     ].join('\n\n'),
   }, author.id);
