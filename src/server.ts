@@ -25,13 +25,16 @@ import { registerMediaRoutes } from './routes/media.js';
 import { registerMentionRoutes } from './routes/mentions.js';
 import { registerNotificationRoutes } from './routes/notifications.js';
 import { registerOAuthRoutes } from './routes/oauth.js';
+import { countPageViews, registerPageViewDownloads, registerPageViewRoutes } from './routes/page-views.js';
 import { registerPageRoutes } from './routes/pages.js';
 import { registerSearchRoutes } from './routes/search.js';
 import { securityHeaders } from './routes/security-headers.js';
 import { registerSettingsRoutes } from './routes/settings.js';
 import { registerToolRoutes } from './routes/tools.js';
 import { getAccountLifecycleState } from './services/account-lifecycle.js';
+import { initializeCountryLookup } from './services/country-lookup.js';
 import { startInfoboxRefresh } from './services/infobox-service.js';
+import { startPageViewJobs } from './services/page-view-day-service.js';
 import { getUserRoles, hasRole, SITE_ADMIN_ROLE } from './services/roles.js';
 import {
   countUnreadNotifications,
@@ -49,16 +52,14 @@ app.use(securityHeaders);
 app.use(cookieParser());
 app.use(express.urlencoded({ extended: true }));
 app.use(express.json());
-app.use(
-  '/static',
-  (req, res, next) => {
-    const version = req.query.v;
-    const hasVersionQuery = typeof version === 'string' && version.length > 0;
-    res.setHeader('Cache-Control', getStaticCacheControl(req.path, hasVersionQuery));
-    next();
-  },
-  express.static(path.resolve(process.cwd(), 'public')),
-);
+app.use('/static', (req, res, next) => {
+  const version = req.query.v;
+  const hasVersionQuery = typeof version === 'string' && version.length > 0;
+  res.setHeader('Cache-Control', getStaticCacheControl(req.path, hasVersionQuery));
+  next();
+});
+registerPageViewDownloads(app);
+app.use('/static', express.static(path.resolve(process.cwd(), 'public')));
 app.use(i18nMiddleware.handle(i18next));
 app.use((req, res, next) => {
   const locale = (req.language ?? 'en') as AgpWiki.LocaleCode;
@@ -105,6 +106,8 @@ app.use(async (req, res, next) => {
   next();
 });
 
+app.use(countPageViews);
+
 registerLocaleRoutes(app);
 registerSearchRoutes(app);
 registerSettingsRoutes(app);
@@ -114,6 +117,7 @@ registerMentionRoutes(app);
 registerAuthRoutes(app);
 registerOAuthRoutes(app);
 registerToolRoutes(app);
+registerPageViewRoutes(app);
 registerBlogRoutes(app);
 registerCitationRoutes(app);
 registerMediaRoutes(app);
@@ -129,6 +133,8 @@ async function start(): Promise<void> {
   await initializeI18n();
   const dal = await initializePostgreSQL();
   startInfoboxRefresh(dal);
+  void initializeCountryLookup();
+  startPageViewJobs(dal);
 
   app.listen(port, () => {
     debug.app(`AGP Wiki listening on port ${port}`);

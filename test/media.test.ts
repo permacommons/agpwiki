@@ -8,6 +8,9 @@ import {
   formatMediaInvalidSizeHtml,
   formatMediaLabel,
   formatMediaPageTitle,
+  MEDIA_HERO_THRESHOLD_PX,
+  MEDIA_SIDE_MAX_PX,
+  mediaLayoutClass,
   resolveWikimediaStepForWidth,
   type MediaData,
 } from '../src/lib/media.js';
@@ -60,7 +63,7 @@ test('formatMediaFigureHtml renders an image figure with local URL and attributi
       commonsLink: { label: 'Open on Wikimedia Commons, new tab', badge: 'Commons' },
     }
   );
-  assert.match(html, /<figure class="media media-image media-image-hero"/);
+  assert.match(html, /<figure class="media media-image media-image-side"/);
   assert.match(html, /<img src="\/media-files\/erik-portrait\/500\?v=rev-abc-123"/);
   assert.match(html, / width="500"/);
   // Aspect ratio: 4096x3072 -> 500 wide -> 375 high.
@@ -141,13 +144,24 @@ test('formatMediaFigureHtml uses media-image-flow for sizes ≤ hero threshold',
   assert.doesNotMatch(html, /media-image-hero/);
 });
 
-test('formatMediaFigureHtml uses media-image-hero for sizes above the threshold', () => {
+test('formatMediaFigureHtml uses media-image-side for mid-size figures', () => {
+  const html = formatMediaFigureHtml(
+    { slug: 'foo', data: buildImageData() },
+    { size: 420 }
+  );
+  assert.match(html, /<figure class="media media-image media-image-side" style="--media-width: 420px"/);
+  assert.equal(mediaLayoutClass(MEDIA_HERO_THRESHOLD_PX + 1), 'media-image-side');
+  assert.equal(mediaLayoutClass(MEDIA_SIDE_MAX_PX), 'media-image-side');
+});
+
+test('formatMediaFigureHtml uses media-image-hero for sizes above the side range', () => {
   const html = formatMediaFigureHtml(
     { slug: 'foo', data: buildImageData() },
     { size: 800 }
   );
-  assert.match(html, /<figure class="media media-image media-image-hero"/);
+  assert.match(html, /<figure class="media media-image media-image-hero" style="--media-width: 800px"/);
   assert.doesNotMatch(html, /media-image-flow/);
+  assert.equal(mediaLayoutClass(MEDIA_SIDE_MAX_PX + 1), 'media-image-hero');
 });
 
 test('formatMediaInlineHtml renders an inline image with width/height', () => {
