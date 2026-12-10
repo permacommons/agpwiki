@@ -11,6 +11,7 @@ import {
 import { z } from 'zod';
 import { InvalidRequestError, UnsupportedError } from '../lib/errors.js';
 import { toValidationErrorFromZod } from './errors.js';
+import type { RemovedTools } from './removed-tools.js';
 
 const normalizeToolSchema = (schema: unknown): z.ZodTypeAny | undefined => {
   if (!schema || typeof schema !== 'object') return undefined;
@@ -46,7 +47,8 @@ const normalizeToolSchema = (schema: unknown): z.ZodTypeAny | undefined => {
 // resource guidance while honoring live registration and enable/disable changes.
 export const installSdkRequestHandlers = (
   server: McpServer,
-  formatToolErrorResult: (error: unknown) => CallToolResult
+  formatToolErrorResult: (error: unknown) => CallToolResult,
+  { removedTools = {} }: { removedTools?: RemovedTools } = {}
 ) => {
   server.server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
     type RegisteredTool = {
@@ -61,6 +63,16 @@ export const installSdkRequestHandlers = (
       ._registeredTools;
     const toolName = request.params.name;
     const tool = tools[toolName];
+
+    const removed = !tool && Object.hasOwn(removedTools, toolName) ? removedTools[toolName] : undefined;
+    if (removed) {
+      return formatToolErrorResult(
+        new UnsupportedError(`Tool ${toolName} was removed. Use ${removed.replacement}. ${removed.howTo}`, {
+          tool: toolName,
+          replacement: removed.replacement,
+        })
+      );
+    }
 
     if (!tool) {
       return formatToolErrorResult(new InvalidRequestError(`Tool ${toolName} not found.`));

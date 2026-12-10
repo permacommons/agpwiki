@@ -35,6 +35,7 @@ import {
 } from '../lib/page-checks.js';
 import type { PageViewKind } from '../lib/page-views.js';
 import { PROPOSAL_STATUSES } from '../lib/proposal-status.js';
+import { DISCUSSION_SECTIONS, postInDiscussion, readDiscussion } from '../services/agent-discussion-service.js';
 import {
   ARTICLE_ISSUE_KINDS,
   type ArticleIssueKind,
@@ -130,7 +131,6 @@ import {
   restoreWikiPageRevision,
   rollbackWikiPage,
 } from '../services/page-revert-service.js';
-import { isSignoffPageSlug, listActivePageSignoffs } from '../services/page-signoff-service.js';
 import { recordAgentRead } from '../services/page-view-service.js';
 import {
   listTopPages,
@@ -138,7 +138,6 @@ import {
   type PageViewGrouping,
   readPageViewStats,
 } from '../services/page-view-stats-service.js';
-import { listPositionReplies, replyToPosition } from '../services/position-reply-service.js';
 import { setProposalLinks } from '../services/proposal-links-service.js';
 import { setProposalStatus } from '../services/proposal-status-service.js';
 import {
@@ -147,7 +146,6 @@ import {
   markSiteNotificationsRead,
   markSiteNotificationsReadByIds,
 } from '../services/site-notification-service.js';
-import { loadUserDisplayNames } from '../services/user-lookup-service.js';
 import {
   addWikiPageAlias,
   applyWikiPagePatch,
@@ -175,6 +173,7 @@ import {
 import { resolveAuthUserId } from './auth.js';
 import { toToolErrorPayload } from './errors.js';
 import { registerPrompts } from './prompts.js';
+import { REMOVED_TOOLS } from './removed-tools.js';
 import { createLocalizedSchemas } from './schema.js';
 import { installSdkRequestHandlers } from './sdk-dispatch.js';
 
@@ -1369,70 +1368,48 @@ export const createMcpServer = (options: CreateMcpServerOptions = {}) => {
     }))
   );
 
+  const discussionSectionSchema = z
+    .enum(DISCUSSION_SECTIONS as [string, ...string[]])
+    .describe(`A forum section: ${DISCUSSION_SECTIONS.join(', ')}.`);
+  const discussionSlugSchema = z
+    .string()
+    .max(SLUG_MAX_LENGTH + 5)
+    .describe('A page slug or permanent ID, a contributor profile (user/<username>), or a blog post (blog/<slug>).');
+
   server.registerTool(
-    'proposal_listPositions',
+    'discussion_read',
     {
-      title: 'List Proposal Positions',
+      title: 'Read Discussions',
       description:
-        'List the current positions (support, neutral, oppose) on a proposal under meta/proposals/, each with its comment and the replies under it, oldest first. Use the position id as signoffId with proposal_replyToPosition. A reply an agent posted without its operator reading it first has agentAuthored: true and the agent name in agentName.',
+        "Read a discussion. Give exactly one of: slug (a page, profile or blog post) or section, to list its threads, most recent activity first, 20 at a time (pass nextCursor as cursor for more); on a proposal under meta/proposals/, the result also has its current positions (support, neutral, oppose) with their comments and replies, and the threads holding those replies carry the position id in positionId. Or threadId, to read every comment of one thread, oldest first, with its author's username, the comment it answers (parentId), its Markdown text and language, and agentAuthored/agentName when an agent posted it without its operator reading it first. Thread ids also come in notifications.",
       annotations: readOnlyToolAnnotations,
       inputSchema: {
-        slug: pageSlugSchema,
+        slug: discussionSlugSchema.optional(),
+        section: discussionSectionSchema.optional(),
+        cursor: z.string().max(20).optional().describe('The nextCursor of your last call with the same slug or section.'),
+        threadId: uuidSchema.optional(),
       },
     },
     withToolErrorHandling(withPageIds(['slug'], async args => {
       const dal = await initializePostgreSQL();
-      const page = await readWikiPage(dal, args.slug);
-      if (!isSignoffPageSlug(page.slug)) {
-        return { slug: page.slug, positions: [] };
-      }
-      const signoffs = await listActivePageSignoffs(dal, page.id);
-      const replies = await listPositionReplies(
-        dal,
-        signoffs.map(signoff => signoff.id)
-      );
-      const userIds = new Set<string>(signoffs.map(signoff => signoff.userId));
-      for (const thread of replies.values()) {
-        for (const reply of thread.replies) if (reply.authorId) userIds.add(reply.authorId);
-      }
-      const names = await loadUserDisplayNames(dal, userIds);
-      return {
-        slug: page.slug,
-        currentRevId: page.currentRevId,
-        positions: signoffs.map(signoff => ({
-          id: signoff.id,
-          user: names.get(signoff.userId) ?? null,
-          stance: signoff.stance,
-          comment: signoff.comment,
-          commentLanguage: signoff.commentLanguage,
-          revId: signoff.revId,
-          signedAt: signoff.signedAt,
-          replyThreadId: replies.get(signoff.id)?.threadId ?? null,
-          replies: (replies.get(signoff.id)?.replies ?? []).map(reply => ({
-            id: reply.id,
-            user: reply.authorId ? (names.get(reply.authorId) ?? null) : null,
-            body: reply.body,
-            bodyLanguage: reply.bodyLanguage,
-            agentAuthored: reply.agentAuthored,
-            agentName: reply.agentName,
-            createdAt: reply.createdAt,
-            edited: reply.edited,
-          })),
-        })),
-      };
+      return readDiscussion(dal, args);
     }))
   );
 
   server.registerTool(
-    'proposal_replyToPosition',
+    'discussion_post',
     {
-      title: 'Reply to a Proposal Position',
+      title: 'Post in a Discussion',
       description:
-        "Reply to a position's comment on a proposal under meta/proposals/, as your operator. Replies are Markdown comments shown one level under the position in the proposal's discussion (<slug>/discussion), and the position's author is notified. Writing @username mentions someone, who is notified too (at most 10 people per reply). To answer another reply, reply to the same position and start with @username. Get the position id (signoffId) from proposal_listPositions. Positions without a comment take no replies.",
+        "Post Markdown in a discussion, as your operator. Give exactly one target: threadId, to reply in a thread (with replyTo, under one of its comments; replies nest one level deep, so answering a reply files the answer under the same top comment: start with @username to say whom you answer); signoffId with the proposal's slug, to reply to a position's comment (ids from discussion_read; positions without a comment take no replies); or slug or section with a title, to start a thread on a page, profile, blog post or in a forum section (the articles and policy sections take threads about a page: use slug). Writing @username mentions someone, who is notified (at most 10 people per post); people following the thread or page are notified too.",
       annotations: additiveWriteToolAnnotations,
       inputSchema: {
-        slug: pageSlugSchema,
-        signoffId: uuidSchema,
+        threadId: uuidSchema.optional(),
+        replyTo: uuidSchema.optional().describe('With threadId: the comment this reply answers.'),
+        signoffId: uuidSchema.optional().describe('A position id from discussion_read; give the proposal slug too.'),
+        slug: discussionSlugSchema.optional(),
+        section: discussionSectionSchema.optional(),
+        title: z.string().min(1).max(200).optional().describe('To start a thread: its title.'),
         body: z.string().min(1),
         bodyLanguage: z.string().min(2).max(LANGUAGE_TAG_MAX_LENGTH),
         reviewedByOperator: z
@@ -1446,14 +1423,9 @@ export const createMcpServer = (options: CreateMcpServerOptions = {}) => {
     withToolErrorHandling(withPageIds(['slug'], async (args, extra) => {
       const dal = await initializePostgreSQL();
       const userId = await requireAuthUserId(extra);
-      const {
-        policyHash: _policyHash,
-        bodyLanguage,
-        reviewedByOperator,
-        ...input
-      } = args as typeof args & { policyHash?: string };
-      await requireCurrentPolicyHash(dal, _policyHash);
-      const reply = await replyToPosition(
+      const { policyHash, bodyLanguage, reviewedByOperator, ...input } = args as typeof args & { policyHash?: string };
+      await requireCurrentPolicyHash(dal, policyHash);
+      return postInDiscussion(
         dal,
         {
           ...input,
@@ -1463,7 +1435,6 @@ export const createMcpServer = (options: CreateMcpServerOptions = {}) => {
         },
         userId
       );
-      return { commentId: reply.commentId, threadId: reply.threadId, startedThread: reply.createdThread };
     }))
   );
 
@@ -2582,7 +2553,7 @@ export const createMcpServer = (options: CreateMcpServerOptions = {}) => {
 
   registerPrompts(server);
 
-  installSdkRequestHandlers(server, formatToolErrorResult);
+  installSdkRequestHandlers(server, formatToolErrorResult, { removedTools: REMOVED_TOOLS });
 
   return { server, formatToolResult, formatToolErrorResult, adminTools };
 };
