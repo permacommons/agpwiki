@@ -1,5 +1,27 @@
 import { z } from 'zod';
 
+// The JSON schema says format: uuid instead of repeating zod's long pattern
+// on every ID; values are still checked by the same uuid() rule.
+export const uuidParam = () =>
+  z.string().uuid({ message: 'Must be a valid UUID.' }).meta({ format: 'uuid', pattern: undefined });
+
+// Same idea for timestamps: format: date-time instead of the long pattern.
+export const dateTimeParam = () =>
+  z.string().datetime().meta({ format: 'date-time', pattern: undefined });
+
+// zod's int() writes the safe-integer range into the JSON schema as bounds;
+// they tell a caller nothing, so only bounds given here are shown. Values
+// are still checked against the safe-integer range.
+export const intParam = ({ min, max }: { min?: number; max?: number } = {}) => {
+  let schema = z.number().int();
+  if (min !== undefined) schema = schema.min(min);
+  if (max !== undefined) schema = schema.max(max);
+  return schema.meta({
+    ...(min === undefined && { minimum: undefined }),
+    ...(max === undefined && { maximum: undefined }),
+  });
+};
+
 type LocalizedMap = Record<string, string | null>;
 type LocalizedMapOptional = LocalizedMap | null | undefined;
 type LanguageTag = string;
@@ -42,12 +64,13 @@ type CreateLocalizedSchemasOptions = {
 
 export const createLocalizedSchemas = (options: CreateLocalizedSchemasOptions = {}) => {
   const maxLengthHint = (maxLength?: number) =>
-    maxLength === undefined ? '' : ` Max ${maxLength} characters per language.`;
+    maxLength === undefined ? '' : ` Max ${maxLength} characters each.`;
   const descriptionSuffixHint = (suffix?: string) => (suffix ? ` ${suffix}` : '');
-  const languageTagDescription =
+  const languageTagDescription = 'Locale code (agpwiki://locales).';
+  const languageTagError =
     `Supported locale code (see agpwiki://locales). Qualifiers only for "pt-PT" and "zh-Hant".${options.languageTagMaxLength === undefined ? '' : ` Max ${options.languageTagMaxLength} characters.`}`;
   const localizedMapDescription = (label: string, schemaOptions?: LocalizedSchemaOptions) =>
-    `Localized ${label} map keyed by supported locale codes (see agpwiki://locales), e.g., {"en":"..."}. Set a language key to null to remove it.${descriptionSuffixHint(schemaOptions?.descriptionSuffix)}${maxLengthHint(schemaOptions?.maxLength)}`;
+    `${label.charAt(0).toUpperCase()}${label.slice(1)}, as a language map.${descriptionSuffixHint(schemaOptions?.descriptionSuffix)}${maxLengthHint(schemaOptions?.maxLength)}`;
   const localizedMapError = (label: string) =>
     `Expected ${label} to be a language-keyed map (e.g., {"en":"..."}). See agpwiki://locales.`;
 
@@ -65,7 +88,7 @@ export const createLocalizedSchemas = (options: CreateLocalizedSchemasOptions = 
       },
       z.string().superRefine((value, ctx) => {
         if (value.startsWith(invalidLanguageSentinel)) {
-          ctx.addIssue({ code: 'custom', message: languageTagDescription });
+          ctx.addIssue({ code: 'custom', message: languageTagError });
         }
       })
     ) as z.ZodType<LanguageTag>;
@@ -90,11 +113,15 @@ export const createLocalizedSchemas = (options: CreateLocalizedSchemasOptions = 
         }
         return value;
       },
-      z.record(z.string(), z.union([z.string(), z.null()])).superRefine((value, ctx) => {
-        if (Object.hasOwn(value, invalidTypeKey)) {
-          ctx.addIssue({ code: 'custom', message: localizedMapError(label) });
-        }
-      })
+      z
+        .record(z.string(), z.union([z.string(), z.null()]))
+        .superRefine((value, ctx) => {
+          if (Object.hasOwn(value, invalidTypeKey)) {
+            ctx.addIssue({ code: 'custom', message: localizedMapError(label) });
+          }
+        })
+        // JSON object keys are always strings, so propertyNames adds nothing.
+        .meta({ propertyNames: undefined })
     ) as z.ZodType<LocalizedMap>;
 
     return {

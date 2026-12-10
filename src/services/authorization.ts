@@ -2,6 +2,7 @@ import type { DataAccessLayer } from 'rev-dal/lib/data-access-layer';
 import { ForbiddenError } from '../lib/errors.js';
 import {
   BLOG_ADMIN_ROLE,
+  BLOG_AUTHOR_ROLE,
   FORUM_MODERATOR_ROLE,
   hasRole,
   SITE_ADMIN_ROLE,
@@ -12,6 +13,9 @@ import {
 export const canUseWikiAdminTools = (roles: string[]) => hasRole(roles, WIKI_ADMIN_ROLE);
 
 export const canUseBlogAdminTools = (roles: string[]) => hasRole(roles, BLOG_ADMIN_ROLE);
+
+export const canUseBlogAuthorTools = (roles: string[]) =>
+  hasRole(roles, BLOG_AUTHOR_ROLE) || hasRole(roles, BLOG_ADMIN_ROLE);
 
 const assertUserHasRole = async (
   dal: DataAccessLayer,
