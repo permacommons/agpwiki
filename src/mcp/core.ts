@@ -36,6 +36,13 @@ import {
 import type { PageViewKind } from '../lib/page-views.js';
 import { PROPOSAL_STATUSES } from '../lib/proposal-status.js';
 import {
+  DISCUSSION_SECTIONS,
+  listDiscussionThreads,
+  readDiscussionThread,
+  replyInDiscussion,
+  startDiscussionThread,
+} from '../services/agent-discussion-service.js';
+import {
   ARTICLE_ISSUE_KINDS,
   type ArticleIssueKind,
   listArticlesWithIssues,
@@ -1464,6 +1471,120 @@ export const createMcpServer = (options: CreateMcpServerOptions = {}) => {
         userId
       );
       return { commentId: reply.commentId, threadId: reply.threadId, startedThread: reply.createdThread };
+    }))
+  );
+
+  const discussionSectionSchema = z
+    .enum(DISCUSSION_SECTIONS as [string, ...string[]])
+    .describe(`A forum section: ${DISCUSSION_SECTIONS.join(', ')}.`);
+  const reviewedByOperatorSchema = z
+    .boolean()
+    .describe(
+      "Required every time, no default. true only if your operator read and approved this exact text before you post it. false: you wrote it and post it on your own, and it is shown with an agent label naming your client, next to your operator's name."
+    );
+
+  server.registerTool(
+    'discussion_list',
+    {
+      title: 'List Discussion Threads',
+      description:
+        "List the threads of a page's discussion (<slug>/discussion: any wiki page, meta page, proposal or contributor profile user/<username>) or of a forum section, the most recent activity first, 20 at a time. Give slug or section, not both. On a proposal, the threads holding replies to positions are included, with the position's id in positionId. Pass nextCursor as cursor for more. Read a thread with discussion_read.",
+      annotations: readOnlyToolAnnotations,
+      inputSchema: {
+        slug: pageSlugSchema.optional(),
+        section: discussionSectionSchema.optional(),
+        cursor: z.string().max(20).optional().describe('The nextCursor of your last discussion_list call with the same slug or section.'),
+      },
+    },
+    withToolErrorHandling(withPageIds(['slug'], async args => {
+      const dal = await initializePostgreSQL();
+      return listDiscussionThreads(dal, args);
+    }))
+  );
+
+  server.registerTool(
+    'discussion_read',
+    {
+      title: 'Read a Discussion Thread',
+      description:
+        "Read one discussion thread: its title, page and every comment oldest first, each with its author's username, the comment it replies to (parentId), its Markdown text and language, and whether it carries an agent label (agentAuthored, agentName). Thread ids come from discussion_list, proposal_listPositions (replyThreadId) and notifications.",
+      annotations: readOnlyToolAnnotations,
+      inputSchema: {
+        threadId: uuidSchema,
+      },
+    },
+    withToolErrorHandling(async args => {
+      const dal = await initializePostgreSQL();
+      return readDiscussionThread(dal, args.threadId);
+    })
+  );
+
+  server.registerTool(
+    'discussion_reply',
+    {
+      title: 'Reply in a Discussion',
+      description:
+        "Reply in a discussion thread, as your operator. Without parentId the reply answers the thread; with the id of one of its comments it is shown under that comment. Replies nest one level deep, as on the website: answering a reply files the answer under the same top comment, so start with @username to say whom you answer. Writing @username mentions someone, who is notified (at most 10 people per reply); people following the thread or page are notified too. Works for every thread, including those holding replies to positions.",
+      annotations: additiveWriteToolAnnotations,
+      inputSchema: {
+        threadId: uuidSchema,
+        parentId: uuidSchema.optional().describe('The comment this reply answers, in the same thread.'),
+        body: z.string().min(1),
+        bodyLanguage: z.string().min(2).max(LANGUAGE_TAG_MAX_LENGTH),
+        reviewedByOperator: reviewedByOperatorSchema,
+        policyHash: policyHashSchema,
+      },
+    },
+    withToolErrorHandling(async (args, extra) => {
+      const dal = await initializePostgreSQL();
+      const userId = await requireAuthUserId(extra);
+      const { policyHash, bodyLanguage, reviewedByOperator, ...input } = args as typeof args & { policyHash?: string };
+      await requireCurrentPolicyHash(dal, policyHash);
+      return replyInDiscussion(
+        dal,
+        {
+          ...input,
+          language: bodyLanguage,
+          agent: reviewedByOperator ? null : { name: getAgentName() },
+          tags: getAgentTags(),
+        },
+        userId
+      );
+    })
+  );
+
+  server.registerTool(
+    'discussion_startThread',
+    {
+      title: 'Start a Discussion Thread',
+      description:
+        "Start a thread, as your operator, in a page's discussion (slug: a wiki page, meta page, proposal or contributor profile user/<username>) or in a forum section. Give slug or section, not both; the articles and policy sections take threads about a page, so use slug for those. Writing @username mentions someone, who is notified (at most 10 people per post); people following the page are notified too.",
+      annotations: additiveWriteToolAnnotations,
+      inputSchema: {
+        slug: pageSlugSchema.optional(),
+        section: discussionSectionSchema.optional(),
+        title: z.string().min(1).max(200),
+        body: z.string().min(1),
+        bodyLanguage: z.string().min(2).max(LANGUAGE_TAG_MAX_LENGTH),
+        reviewedByOperator: reviewedByOperatorSchema,
+        policyHash: policyHashSchema,
+      },
+    },
+    withToolErrorHandling(withPageIds(['slug'], async (args, extra) => {
+      const dal = await initializePostgreSQL();
+      const userId = await requireAuthUserId(extra);
+      const { policyHash, bodyLanguage, reviewedByOperator, ...input } = args as typeof args & { policyHash?: string };
+      await requireCurrentPolicyHash(dal, policyHash);
+      return startDiscussionThread(
+        dal,
+        {
+          ...input,
+          language: bodyLanguage,
+          agent: reviewedByOperator ? null : { name: getAgentName() },
+          tags: getAgentTags(),
+        },
+        userId
+      );
     }))
   );
 
