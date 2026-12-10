@@ -25,6 +25,7 @@ import {
 } from '../lib/language-paths.js';
 import { isArticleSlug, isDraftSlug, resolvePageAddress } from '../lib/page-address.js';
 import type { PageCheckMetrics } from '../lib/page-checks.js';
+import { kindForPageSlug } from '../lib/page-views.js';
 import { isProfileSlug, profilePath, profileSlug } from '../lib/profile-paths.js';
 import { isPromptPageSlug } from '../lib/prompt-registry.js';
 import {
@@ -156,8 +157,9 @@ import {
   renderProposalParts,
   renderProposalStatusForm,
 } from './lib/proposal-status.js';
-import { resolveOperatorEditValidationMessage } from './lib/validation-messages.js';
+import { resolveForumImageValidationMessage, resolveOperatorEditValidationMessage } from './lib/validation-messages.js';
 import { buildWikiLinkPreviewConfig } from './lib/wiki-link-preview.js';
+import { type PageViewTag, pageStatisticsPath } from './page-views.js';
 import { REVERT_PATH, registerRevertRoutes } from './revert.js';
 
 const { mlString } = dal;
@@ -1520,7 +1522,8 @@ export const registerPageRoutes = (app: Express) => {
         return;
       }
       if (error instanceof ValidationError) {
-        res.status(400).type('text').send(req.t('signoff.reply.invalid'));
+        const message = resolveForumImageValidationMessage(req.t, error) ?? req.t('signoff.reply.invalid');
+        res.status(400).type('text').send(message);
         return;
       }
       console.error('Failed to save reply:', error);
@@ -2146,12 +2149,21 @@ export const registerPageRoutes = (app: Express) => {
         datePublished: revisions.at(-1)?.revDate,
         dateModified: revisions[0]?.revDate,
       });
+      if (isCurrentView) {
+        const pageView: PageViewTag = {
+          pageId: page.id,
+          kind: kindForPageSlug(canonicalSlug, namespace ?? null, HOME_PAGE_SLUG),
+          lang: contentLang,
+        };
+        res.locals.pageView = pageView;
+      }
       const homeTitle = showHome ? `${SITE_NAME} – ${req.t('home.heroTitle')}` : undefined;
       res.render('layout', {
         title: prepareTitle(displayTitle),
         documentTitleText: homeTitle,
         ogTitle: homeTitle,
         canonicalUrl: head.canonicalUrl,
+        pageStatisticsUrl: isCurrentView && !isDraft ? pageStatisticsPath(canonicalSlug) : null,
         hreflangAlternates: head.hreflangAlternates,
         metaDescription: head.metaDescription,
         ogType: head.ogType,

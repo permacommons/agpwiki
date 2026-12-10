@@ -1,6 +1,7 @@
 import './_use-database.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import config from 'config';
 import { ForbiddenError, NotFoundError, ValidationError } from '../src/lib/errors.js';
 import { FORUM_MODERATOR_ROLE, grantRoleUpsert } from '../src/services/roles.js';
 import { countPageDiscussionComments } from '../src/services/discussion-service.js';
@@ -13,6 +14,7 @@ import {
   listForumThreads,
   readForumThread,
   setForumThreadPinned,
+  updateForumComment,
 } from '../src/services/forum-service.js';
 import { addWikiPageAlias, createWikiPage } from '../src/services/wiki-page-service.js';
 import ForumThread from '../src/models/forum-thread.js';
@@ -71,6 +73,56 @@ test('Forum services create threads/comments and list categories', async () => {
   assert.equal(detail.comments.length, 2);
   assert.deepEqual(detail.comments.map(comment => comment.body), [{ en: 'Opening post.' }, { en: 'Second comment.' }]);
   assert.equal(threadList.some(item => item.id === thread.id), true);
+});
+
+test('Forum posts accept local and approved images and reject other embeds on write', async () => {
+  const dal = await getDal();
+  const author = await createVerifiedTestUser();
+  const input = {
+    category: 'general',
+    title: 'Discussion image sources',
+    language: 'en',
+  };
+  const unsupportedImage = (error: unknown) =>
+    error instanceof ValidationError &&
+    error.fieldErrors?.some(({ field, code }) => field === 'body.en' && code === 'unsupported_image_source');
+
+  await assert.rejects(
+    () => createForumThread({ ...input, body: '![Screenshot](//agpedia.org.example.com/image.png)' }, author.id),
+    unsupportedImage
+  );
+  const thread = await createForumThread({
+    ...input,
+    body: [
+      '![Local](/images/example.png)',
+      `![Absolute local](${new URL('/images/example.png', config.get<string>('site.baseUrl'))})`,
+      '![Agpedia](https://agpedia.org/images/example.png)',
+      '![Commons](https://upload.wikimedia.org/example.png)',
+      '![Nested ![alt text](https://example.com/inner.png)](https://agpedia.org/images/outer.png)',
+      '[External link](https://example.com/image.png)',
+    ].join('\n\n'),
+  }, author.id);
+  const comment = await createForumComment({
+    threadId: thread.id,
+    language: 'en',
+    body: '![Wikimedia](https://wikimedia.org/image.png)',
+  }, author.id);
+  await assert.rejects(
+    () => createForumComment({
+      threadId: thread.id,
+      language: 'en',
+      body: '![Image][ref]\n\n[ref]: https://example.com/image.png',
+    }, author.id),
+    unsupportedImage
+  );
+  await assert.rejects(
+    () => updateForumComment(dal, {
+      commentId: comment.id,
+      language: 'en',
+      body: '![Inline](data:image/png;base64,AAAA)',
+    }, author.id),
+    unsupportedImage
+  );
 });
 
 test('Forum moderator can pin and delete thread and comments', async () => {

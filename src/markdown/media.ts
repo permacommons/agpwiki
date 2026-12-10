@@ -295,9 +295,7 @@ export const mediaPlugin = () => (md: MarkdownIt) => {
   // end-to-end, reading from `state.src` directly. Crucially this
   // means markdown-it's emphasis / escape rules never touch the
   // attribute block — captions can contain literal `*` and `_` and
-  // `\"` without the parser misinterpreting them. Non-`/media/` URLs
-  // fall through to the standard `image` rule (which the standard-
-  // image validator then rejects at write time).
+  // `\"` without the parser misinterpreting them.
   md.inline.ruler.before('image', 'media_image', (state, silent) => {
     const start = state.pos;
     if (state.src.charCodeAt(start) !== 0x21 /* ! */) return false;
@@ -317,9 +315,7 @@ export const mediaPlugin = () => (md: MarkdownIt) => {
     const url = dest.str;
     pos = dest.pos;
 
-    // Only claim `/media/` URLs. Anything else is left for the
-    // standard image rule (and ultimately rejected by
-    // validateNoStandardMarkdownImages at write time).
+    // Let the standard image rule handle URLs outside the media registry.
     if (!url.startsWith(MEDIA_URL_PREFIX)) return false;
 
     pos = skipWhitespace(state.src, pos, state.posMax);

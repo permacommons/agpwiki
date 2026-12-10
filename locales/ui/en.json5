@@ -2,6 +2,22 @@
   /*
    i18n-identical-allowlist:
    {
+     // Article, Computer and Tablet are also the local words.
+     "de": ["stats.device.computer", "stats.device.tablet"],
+     "fr": ["stats.articleColumn", "stats.kind.article"],
+     "id": ["stats.device.tablet"],
+     "it": ["stats.device.computer", "stats.device.tablet"],
+     "nl": ["stats.device.computer", "stats.device.tablet"],
+     "pl": ["stats.device.tablet"],
+     "pt": ["stats.device.tablet"],
+     "pt-PT": ["stats.device.tablet"],
+     "sk": ["stats.device.tablet"],
+     "tr": ["stats.device.tablet"]
+   }
+  */
+  /*
+   i18n-identical-allowlist:
+   {
      // Blog is also the local word; A–Z is a shared alphabetical-sort label.
      "de": ["home.blogLabel", "tool.pagesSortTitle"],
      "eo": ["tool.pagesSortTitle"],
@@ -241,7 +257,8 @@
     "menu": "Menu",
     "permanentLink": "Permanent link",
     "permanentLinkCopied": "Link copied",
-    "permanentLinkTitle": "Copy a link to this page that keeps working if the page is renamed"
+    "permanentLinkTitle": "Copy a link to this page that keeps working if the page is renamed",
+    "pageStatistics": "Page statistics"
   },
   "search": {
     "placeholder": "Search titles...",
@@ -513,7 +530,8 @@
       "pageNotFoundOptional": "The selected policy page could not be found.",
       "pageInvalid": "This thread category does not allow a linked page.",
       "titleRequired": "Enter a thread title.",
-      "bodyRequired": "Enter a message."
+      "bodyRequired": "Enter a message.",
+      "unsupportedImageSource": "Use a local image or an HTTPS image from one of these domains: {{domains}}."
     },
     "comment": {
       "unknownOperator": "Unknown operator",
@@ -957,6 +975,60 @@
     "next": "Next",
     "pagination": "Page {{page}} of {{totalPages}}"
   },
+  "stats": {
+    "title": "Statistics",
+    "pageTitle": "Page statistics: {{title}}",
+    "about": "Counted on Agpedia's own server, without cookies or tracking scripts. Nobody is counted as a person.",
+    "privacyLink": "Privacy policy",
+    "downloads": "Download the counts",
+    "countrySource": "Country data:",
+    "siteLink": "Statistics for the whole site",
+    "peopleViews": "views by people in the last 30 days",
+    "allTime": "views by people since counting began",
+    "agentReads": "reads by agents through MCP in the last 30 days",
+    "automatedVisits": "automated visits (bots, crawlers, link previews) in the last 30 days",
+    "today": "Today",
+    "last7Days": "Last 7 days",
+    "last30Days": "Last 30 days",
+    "weekBefore": "7 days before",
+    "mostRead": "Most read articles",
+    "trending": "Trending articles",
+    "trendingHelp": "The biggest rise in views over the last 7 days, compared with the 7 days before.",
+    "kindsOverTime": "Views of articles and contributor pages",
+    "countries": "Countries",
+    "devices": "Devices",
+    "sources": "Where visits came from",
+    "articleColumn": "Article",
+    "countryColumn": "Country",
+    "deviceColumn": "Device",
+    "sourceColumn": "Source",
+    "dayColumn": "Day",
+    "viewsColumn": "Views",
+    "showTable": "Show the numbers",
+    "noData": "No views counted yet.",
+    "otherCountries": "Other countries",
+    "unknownCountry": "Unknown",
+    "pageNotFound": "Page not found.",
+    "unpublished": "Statistics for drafts are not published.",
+    "kind": {
+      "home": "Home page",
+      "article": "Articles",
+      "contributor": "Contributor pages",
+      "tool": "Tools"
+    },
+    "device": {
+      "phone": "Phone",
+      "tablet": "Tablet",
+      "computer": "Computer"
+    },
+    "source": {
+      "search": "Search engine",
+      "website": "Another website",
+      "ad": "Our ads",
+      "internal": "A link on Agpedia",
+      "none": "Direct (no referrer)"
+    }
+  },
   "userRights": {
     "title": "User Rights",
     "description": "Search verified users by name or email address and manage rights below site admin.",
@@ -1083,6 +1155,7 @@
     },
     "callback": {
       "title": "OAuth callback",
+      "continue": "Continue",
       "codeLabel": "Authorization code:",
       "noCode": "No authorization code returned.",
       "stateLabel": "State: <code>{{state}}</code>"

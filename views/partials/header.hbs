@@ -12,6 +12,10 @@
           <a class="tools-menu-link" href="/tool/recent-changes">{{__ "page.recentChanges"}}</a>
           <a class="tools-menu-link" href="/tool/proposals">{{__ "page.proposals"}}</a>
           <a class="tools-menu-link" href="/tool/issues">{{__ "page.articlesWithIssues"}}</a>
+          <a class="tools-menu-link" href="/tool/statistics">{{__ "stats.title"}}</a>
+          {{#if pageStatisticsUrl}}
+          <a class="tools-menu-link tools-menu-link--page" href="{{pageStatisticsUrl}}">{{__ "nav.pageStatistics"}}</a>
+          {{/if}}
           {{#if permanentLinkUrl}}
           <a
             class="tools-menu-link tools-menu-link--page"

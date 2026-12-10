@@ -297,6 +297,15 @@ test('Comment editing works without JavaScript, preserves failed drafts, and che
     assert.ok(invalidHtml.includes(`name="return" value="${returnPath}"`));
     assert.equal((await readForumComment(comment.id)).body?.en, 'Original <text>.');
 
+    const externalImage = await postForm(editUrl, token, {
+      body: '![Screenshot](https://example.com/image.png)',
+      language: 'en',
+      return: returnPath,
+    });
+    assert.equal(externalImage.status, 400);
+    assert.ok((await html(externalImage)).includes('forum.validation.unsupportedImageSource'));
+    assert.equal((await readForumComment(comment.id)).body?.en, 'Original <text>.');
+
     saveConcurrentRevisionBeforeNextSave(t, ForumComment, user.id);
     const conflict = await postForm(editUrl, token, { body: 'My unsaved draft.', language: 'en', return: returnPath });
     assert.equal(conflict.status, 409);

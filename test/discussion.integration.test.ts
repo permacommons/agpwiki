@@ -456,6 +456,42 @@ test('General threads are sections of the General discussion, and their old link
   }
 });
 
+test('Proposal replies explain which image sources are allowed', async t => {
+  const dal = await getDal();
+  const author = await createTestUser('images');
+  const slug = `meta/proposals/disc-reply-images-${Date.now()}`;
+  await createPage(dal, slug, author.id);
+  const position = await signOffPage(dal, {
+    slug, stance: 'support', comment: 'I support this.', commentLanguage: 'en',
+  }, author.id, { enqueueJob: async () => null });
+  const { token } = await createSession(author.id);
+  const server = await startServer();
+  t.after(server.close);
+
+  const postReply = (body: string) => fetch(`${server.url}/${slug}/position-reply`, {
+    method: 'POST',
+    redirect: 'manual',
+    headers: { cookie: `agpwiki_session=${token}` },
+    body: new URLSearchParams({ signoffId: position.id, language: 'en', body }),
+  });
+  const emptyReply = await postReply('');
+  assert.equal(emptyReply.status, 400);
+  assert.equal(await emptyReply.text(), 'signoff.reply.invalid');
+
+  const assertImageError = async () => {
+    const reply = await postReply('![Screenshot](https://example.com/image.png)');
+    assert.equal(reply.status, 400);
+    assert.equal(
+      await reply.text(),
+      'forum.validation.unsupportedImageSource{"domains":"agpedia.org, wikimedia.org"}'
+    );
+  };
+  await assertImageError();
+  const firstReply = await postReply('A valid reply.');
+  assert.equal(firstReply.status, 303);
+  await assertImageError();
+});
+
 test('Position conversations let readers unfollow and follow again, including withdrawn positions', async () => {
   const dal = await getDal();
   const prefix = `meta/proposals/disc-follow-${Date.now()}`;

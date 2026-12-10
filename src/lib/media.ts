@@ -54,14 +54,25 @@ export const MEDIA_MAX_DISPLAY_WIDTH = 1920;
 // non-standard sizes know why bigger isn't always better.
 export const MEDIA_ARTICLE_COLUMN_CSS_PX = 768;
 
-// Boundary between "small floating thumbnail" and "column-wide hero
-// figure" rendering. Figures rendered at ≤ this width get the
-// `media-image-flow` class (floats right, text wraps); figures
-// rendered at > this width get `media-image-hero` (centered block).
-// Set above the small standard (250) and well below the hero
-// standard (800), so non-standard sizes land in the obviously-right
-// bucket.
+// Boundary between "small floating thumbnail" and larger figures.
+// Figures rendered at ≤ this width get the `media-image-flow` class
+// (floats right, text wraps). Set above the small standard (250) and
+// well below the hero standard (800), so non-standard sizes land in
+// the obviously-right bucket.
 export const MEDIA_HERO_THRESHOLD_PX = 400;
+
+// Figures between the flow threshold and this width get
+// `media-image-side`: on screens wide enough to keep a readable line
+// beside them they float right into the space the capped text column
+// leaves free; elsewhere they render like heroes. Wider figures get
+// `media-image-hero` (a centered block).
+export const MEDIA_SIDE_MAX_PX = 560;
+
+export const mediaLayoutClass = (size: number): string => {
+  if (size <= MEDIA_HERO_THRESHOLD_PX) return 'media-image-flow';
+  if (size <= MEDIA_SIDE_MAX_PX) return 'media-image-side';
+  return 'media-image-hero';
+};
 
 // Map a requested CSS display width to the smallest Wikimedia step
 // that is ≥ it. Returns null if width is larger than all canonical
@@ -223,18 +234,17 @@ export const formatMediaFigureHtml = (
   const linkAttr = data.commonsPageUrl
     ? ` data-commons-page="${escapeAttr(data.commonsPageUrl)}"`
     : '';
-  // Small figures float right with text wrapping (Wikipedia-style);
-  // larger figures render as centered hero blocks. Threshold is in
-  // CSS pixels and mirrors the recommended pair (250 → flow, 800 →
-  // hero); custom sizes fall into whichever bucket the threshold
-  // implies.
-  const layoutClass = size <= MEDIA_HERO_THRESHOLD_PX ? 'media-image-flow' : 'media-image-hero';
+  const layoutClass = mediaLayoutClass(size);
   const imgHtml = `<img src="${escapeAttr(srcUrl)}" alt="${escapeAttr(alt)}"${widthAttr}${heightAttr} loading="lazy">`;
   const linkedImgHtml =
     data.commonsPageUrl && options.commonsLink
       ? `<a class="media-commons-link" href="${escapeAttr(data.commonsPageUrl)}" target="_blank" rel="noreferrer noopener" aria-label="${escapeAttr(options.commonsLink.label)}">${imgHtml}<span class="media-commons-badge" aria-hidden="true">${escapeHtml(options.commonsLink.badge)} ↗</span></a>`
       : imgHtml;
-  return `<figure class="media media-image ${layoutClass}"${linkAttr}>${linkedImgHtml}${figcaptionTag}</figure>`;
+  // The stylesheet needs the figure's width to size captions to the
+  // image and to center heroes on the text column rather than the
+  // wider article area.
+  const widthStyle = ` style="--media-width: ${size}px"`;
+  return `<figure class="media media-image ${layoutClass}"${widthStyle}${linkAttr}>${linkedImgHtml}${figcaptionTag}</figure>`;
 };
 
 export const formatMediaInlineHtml = (

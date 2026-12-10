@@ -1,16 +1,16 @@
 import { randomUUID } from 'node:crypto';
-import { createMcpExpressApp } from '@modelcontextprotocol/sdk/server/express.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { isInitializeRequest } from '@modelcontextprotocol/sdk/types.js';
 import config from 'config';
-import type { NextFunction, Request, Response } from 'express';
+import type { Response } from 'express';
 
 import debug from '../../util/debug.js';
 import { initializePostgreSQL } from '../db.js';
+import { startPageViewJobs } from '../services/page-view-day-service.js';
 import { getUserRoles } from '../services/roles.js';
 import { createMcpServer } from './core.js';
+import { createMcpHttpApp } from './http-app.js';
 import { authMiddleware, getAuthInfo, sendInvalidToken } from './http-auth.js';
-import { isJsonParseError } from './http-errors.js';
 
 type McpConfig = {
   host?: string;
@@ -29,13 +29,10 @@ const mcpConfig = getMcpConfig();
 const host = mcpConfig.host ?? '127.0.0.1';
 const port = mcpConfig.port ?? 3333;
 
-const app = createMcpExpressApp({
+const app = createMcpHttpApp({
   host,
   allowedHosts: mcpConfig.allowedHosts,
 });
-// The WWW-Authenticate challenge is built from req.protocol, which is only
-// correct behind a TLS-terminating proxy if the proxy is trusted.
-app.set('trust proxy', config.get<boolean | string | number | string[]>('server.trustProxy'));
 
 type SessionEntry = {
   transport: StreamableHTTPServerTransport;
@@ -53,20 +50,6 @@ const sendJsonError = (res: Response, status: number, message: string) => {
     id: null,
   });
 };
-
-app.use((error: unknown, _req: Request, res: Response, next: NextFunction) => {
-  if (isJsonParseError(error)) {
-    if (!res.headersSent) {
-      res.status(400).json({
-        jsonrpc: '2.0',
-        error: { code: -32600, message: 'Invalid request: malformed JSON.' },
-        id: null,
-      });
-    }
-    return;
-  }
-  next(error);
-});
 
 app.all('/mcp', authMiddleware, async (req, res) => {
   const authInfo = getAuthInfo(req);
@@ -147,4 +130,8 @@ app.listen(port, host, error => {
     process.exit(1);
   }
   debug.app(`MCP HTTP server listening on ${host}:${port}`);
+  // Agent reads are counted in memory and written by this process.
+  initializePostgreSQL()
+    .then(dal => startPageViewJobs(dal))
+    .catch(error => debug.error(`Failed to start page view counting: ${String(error)}`));
 });

@@ -17,3 +17,4 @@ config/local.json5
 config/local-*.json5
 agentic-testing/seed/
 agentic-testing/runs/
+public/downloads/pageviews/

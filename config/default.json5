@@ -9,6 +9,17 @@
   site: {
     baseUrl: 'http://127.0.0.1:3000',
   },
+  security: {
+    // Sent by the web app on every response; don't add the same headers
+    // again in the reverse proxy. cspReportOnly sends the policy as
+    // Content-Security-Policy-Report-Only, to try a change without
+    // enforcing it. Browsers ignore HSTS on plain-HTTP responses.
+    headers: {
+      enabled: true,
+      hstsMaxAgeSeconds: 31536000,
+      cspReportOnly: false,
+    },
+  },
   postgres: {
     host: 'localhost',
     port: 5432,
@@ -79,6 +90,16 @@
     // (article column is ~768 CSS px wide); larger widths get
     // downscaled by the browser.
     recommendedDisplayWidths: [250, 800],
+  },
+  pageViews: {
+    // DB-IP's free country database (CC BY 4.0), refreshed monthly with
+    // `npm run update-country-db`. Without it, countries count as unknown.
+    countryDatabasePath: 'var/geo/dbip-country-lite.mmdb',
+    // Day files of the published counts, next to the database downloads.
+    downloadPath: 'public/downloads/pageviews',
+    // How often counts held in memory are written to the database.
+    flushIntervalMs: 60000,
+    enabled: true,
   },
   wikidata: {
     // Infoboxes: facts read from Wikidata and cached in the database.

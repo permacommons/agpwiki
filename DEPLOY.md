@@ -10,6 +10,7 @@ The build outputs to `dist/` with a `src/` prefix. The entrypoint is:
 - `dist/src/mcp/stdio.js` (MCP server, stdio transport)
 - `dist/src/mcp/http.js` (MCP server, Streamable HTTP transport)
 - `dist/src/scripts/process-notifications.js` (notification worker)
+- `dist/src/scripts/export-pageviews.js` (page view export, run from a timer)
 
 ## Configuration
 
@@ -93,8 +94,12 @@ npm run list-roles
 ```bash
 npm ci
 npm run build
+NODE_ENV=production npm run update-country-db
 NODE_ENV=production npm run start
 ```
+
+The country database is optional. If you skip the download, page views
+still count and their country is shown as unknown.
 
 ## systemd (web app)
 
@@ -153,6 +158,19 @@ A page's plain address (`/moonshot-ai`) can redirect to a translation
 (`/de/moonshot-ai`) chosen in the language menu, and its interface follows
 the browser language. These responses send `Vary: Accept-Language, Cookie`;
 a caching proxy in front of the app must honour it or not cache pages.
+
+The web app and the MCP server send their own security headers
+(`Content-Security-Policy`, `Strict-Transport-Security`,
+`X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`,
+`Permissions-Policy`, `Cross-Origin-Opener-Policy`; see `security.headers`
+in `config/default.json5`). Don't add the same headers with `add_header`
+in nginx: browsers would see two copies, and two CSP headers are both
+enforced. Adding `server_tokens off;` to the `http` block hides the nginx
+version.
+
+To try a change to the Content-Security-Policy without enforcing it, set
+`security.headers.cspReportOnly: true`; violations then show in the
+browser console only.
 
 ## HTTPS (certbot + nginx)
 
@@ -291,6 +309,101 @@ npm run dump-public-data
 ```
 
 This writes a redacted content-only archive to `public/downloads/dumps/`.
+
+## Page view statistics
+
+The web app counts page views in memory and writes them to the database
+every minute. The MCP process counts `wiki_readPage` reads the same way.
+Set `pageViews.enabled: false` to turn counting off.
+
+Closing days and writing the download files is a separate one-shot
+command, so that compressing and writing files never runs inside the web
+or MCP server:
+
+```bash
+npm run export-pageviews
+```
+
+Each run closes every finished UTC day that is still open (a day can be
+closed from 00:15 UTC the next day), then writes each missing daily file.
+Once the month's last day passes the closing cutoff, it combines that
+month's daily files into a monthly archive, even if the last day had no
+traffic. Existing archives are kept, and a run after downtime catches up
+on missing files. If a manual run overlaps the timer,
+PostgreSQL serializes day closure and file publication. The files go to
+`public/downloads/pageviews/` (config `pageViews.downloadPath`), served at
+`/static/downloads/pageviews/`. Each run checks that `index.html` lists the
+archives, so a retry can repair the index after a failed write. The
+statistics pages and MCP tools read the database directly. At day closure,
+per-page country buckets below 3 views are merged into "other". The CSV
+shows remaining per-page country counts below 10 as `<10`. Other
+published totals can sometimes reveal the exact count by subtraction.
+
+In production, run the built script from a systemd timer each night.
+Example service at `/etc/systemd/system/agpwiki-export-pageviews.service`:
+
+```
+[Unit]
+Description=AGP Wiki page view export
+After=network.target postgresql.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/agpwiki
+Environment=NODE_ENV=production
+Environment=NODE_CONFIG_DIR=/opt/agpwiki/config
+ExecStart=/usr/bin/node /opt/agpwiki/dist/src/scripts/export-pageviews.js
+User=agpwiki
+Group=agpwiki
+```
+
+And its timer at `/etc/systemd/system/agpwiki-export-pageviews.timer`:
+
+```
+[Unit]
+Description=Export AGP Wiki page views each night
+
+[Timer]
+OnCalendar=*-*-* 00:30:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+`Persistent=true` runs a missed export when the machine comes back up.
+Enable the timer, and run the export once by hand to check it:
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now agpwiki-export-pageviews.timer
+sudo systemctl start agpwiki-export-pageviews.service
+journalctl -u agpwiki-export-pageviews.service
+```
+
+Countries come from the client address, so Express must see the visitor's
+address and not nginx's. Behind the nginx configuration above, set
+`server.trustProxy` to `'loopback'`. Otherwise every view, and every
+rate-limit bucket, gets the proxy's address.
+
+The country database is DB-IP's free country file, kept at
+`var/geo/dbip-country-lite.mmdb` (config `pageViews.countryDatabasePath`).
+Download it once, then refresh it monthly:
+
+```bash
+npm run update-country-db
+```
+
+For example, from cron on the 3rd of each month:
+
+```
+17 4 3 * * cd /opt/agpwiki && NODE_ENV=production npm run -s update-country-db
+```
+
+Install the file before starting the web app, using the same production
+configuration. If the app started without the file, restart it after the
+first download. The running app picks up later refreshes automatically.
+DB-IP's licence (CC BY 4.0) asks for credit, which the statistics pages show.
 
 ## Smoke checks
 
