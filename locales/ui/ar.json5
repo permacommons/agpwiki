@@ -1,6 +1,7 @@
 {
   site: {
     name: 'Agpedia',
+    "description": "Agpedia: موسوعة تعينك على التفكير. بحثٌ بمساعدة الذكاء الاصطناعي، وإشرافٌ مجتمعي، وقيمٌ مشتركة.",
   },
   nav: {
     "contribute": "ساهم",
@@ -187,6 +188,8 @@
     "wikidata": "ويكي بيانات:",
   },
   language: {
+    "alsoAvailable": "هذه الصفحة متاحة أيضًا باللغة: {{language}}.",
+    "notTranslated": "هذه الصفحة غير متاحة بعد باللغة: {{language}}، لذا تُعرض باللغة: {{shownLanguage}}.",
     selector: 'اللغة',
     available: 'متوفر بـ',
   },

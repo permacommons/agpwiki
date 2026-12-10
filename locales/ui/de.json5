@@ -2,6 +2,7 @@
   // Translators: Use informal 2nd-person German ("du/dein"), not formal ("Sie/Ihr"), throughout this file.
   site: {
     name: 'Agpedia',
+    "description": "Agpedia: Eine Enzyklopädie zum Mitdenken. Mit KI recherchiert. Von einer Gemeinschaft betreut. Getragen von gemeinsamen Werten.",
   },
   nav: {
     "contribute": "Mitmachen",
@@ -188,6 +189,8 @@
     "wikidata": "Wikidata:",
   },
   language: {
+    "alsoAvailable": "Diese Seite gibt es auch auf {{language}}.",
+    "notTranslated": "Diese Seite gibt es noch nicht auf {{language}}. Sie wird auf {{shownLanguage}} angezeigt.",
     selector: 'Sprache',
     available: 'Verfügbar in',
   },

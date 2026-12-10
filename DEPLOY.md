@@ -149,6 +149,16 @@ server {
 }
 ```
 
+Search engine addresses (canonical links, hreflang alternates, Open Graph
+tags, `/sitemap.xml` and the `Sitemap:` line of `/robots.txt`) are built from
+`site.baseUrl`, so set it to the public URL (see "nginx proxy for MCP"
+below). The sitemap is cached in memory for an hour per process.
+
+A page's plain address (`/moonshot-ai`) can redirect to a translation
+(`/de/moonshot-ai`) chosen in the language menu, and its interface follows
+the browser language. These responses send `Vary: Accept-Language, Cookie`;
+a caching proxy in front of the app must honour it or not cache pages.
+
 The web app and the MCP server send their own security headers
 (`Content-Security-Policy`, `Strict-Transport-Security`,
 `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`,

@@ -2,6 +2,7 @@
   // Translators: Use informal 2nd-person French ("tu/ton"), not formal ("vous/votre"), throughout this file.
   site: {
     name: 'Agpedia',
+    "description": "Agpedia: Une encyclopédie pour penser. Des recherches menées avec l’IA. Une communauté qui veille au contenu. Des valeurs communes.",
   },
   nav: {
     "contribute": "Contribuer",
@@ -188,6 +189,8 @@
     "wikidata": "Wikidata :",
   },
   language: {
+    "alsoAvailable": "Cette page est aussi disponible en {{language}}.",
+    "notTranslated": "Cette page n’est pas encore disponible en {{language}} ; elle est affichée en {{shownLanguage}}.",
     selector: 'Langue',
     available: 'Disponible en',
   },

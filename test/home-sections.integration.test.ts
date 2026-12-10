@@ -13,6 +13,7 @@ import BlogPost from '../src/models/blog-post.js';
 import Media from '../src/models/media.js';
 import { FOLLOW_PATH, registerFollowRoutes } from '../src/routes/follow.js';
 import { type HomePageInput, pickNewArticles, renderHomePage } from '../src/routes/lib/home-sections.js';
+import { languagePrefixMiddleware } from '../src/routes/lib/language-prefix.js';
 import { registerLocaleRoutes } from '../src/routes/locale.js';
 import { registerPageRoutes } from '../src/routes/pages.js';
 import { registerToolRoutes } from '../src/routes/tools.js';
@@ -170,6 +171,7 @@ const createTestUser = () => insertTestUser({ prefix: 'hometest', displayName: '
 const makeServer = async () => {
   const app = express();
   app.use(express.urlencoded({ extended: false }));
+  app.use(languagePrefixMiddleware);
   app.use((req, res, next) => {
     (req as express.Request & { t: TFunction }).t = t;
     res.locals.locale = 'en';
@@ -296,11 +298,13 @@ test('The home page shows the sections below its text, and the page list sorts n
     assert.match((await getPage(welcomeUrl, cookie)).homeHtml, /class="follow-control" aria-pressed="false"/);
     if (!welcomeExisted) {
       assert.match(home, /<details class="home-welcome-details">[\s\S]*?class="content-language-row"/);
-      assert.match(home, /href="\/meta\/welcome\?lang=de#wiki:welcome-tools"[^>]*lang="de" dir="auto">Deutsch/);
-      const germanHome = (await getPage(`${server.url}/${HOME_PAGE_SLUG}?lang=de`)).homeHtml;
+      assert.match(home, /href="\/de\/meta\/welcome#wiki:welcome-tools"[^>]*lang="de" dir="auto">Deutsch/);
+      assert.match(home, /href="\/en\/meta\/welcome#wiki:welcome-tools"[^>]*aria-current="true"/);
+      const germanHome = (await getPage(`${server.url}/de/${HOME_PAGE_SLUG}`)).homeHtml;
       assert.match(germanHome, /<div class="home-welcome-markdown" lang="de" dir="auto">\s*<p>Willkommen auf der Startseite\./);
-      assert.match(germanHome, /href="\/meta\/welcome\?lang=de#wiki:welcome-tools"[^>]*aria-current="true"/);
-      assert.match(germanHome, /<input type="hidden" name="lang" value="de">/);
+      assert.match(germanHome, /href="\/de\/meta\/welcome#wiki:welcome-tools"[^>]*aria-current="true"/);
+      assert.match(germanHome, /<form class="history-form" method="get" action="\/de\/meta\/welcome">/);
+      assert.doesNotMatch(germanHome, /name="lang"/);
     }
     // Old versions of the welcome page show only its text.
     const revId = (
@@ -323,13 +327,17 @@ test('The home page shows the sections below its text, and the page list sorts n
   }
 });
 
-test('Switching the interface language clears the current welcome text override', async () => {
+test('Choosing a language returns to the plain address of the page the reader came from', async () => {
   const server = await makeServer();
   try {
     for (const [path, expected] of [
       ['/meta/welcome?lang=de', '/meta/welcome'],
-      ['/meta/welcome?rev=123&lang=de', '/meta/welcome?rev=123&lang=de'],
-      ['/meta/values?lang=de', '/meta/values?lang=de'],
+      ['/meta/welcome?rev=123&lang=de', '/meta/welcome?rev=123'],
+      ['/de/meta/values', '/meta/values'],
+      ['/DE/meta/values?rev=1#wiki:revision-history', '/meta/values?rev=1#wiki:revision-history'],
+      ['/de/tool/pages?sort=new', '/de/tool/pages?sort=new'],
+      ['/id/82796d63-a4e1-47d1-9f29-11a703d7dcc9', '/id/82796d63-a4e1-47d1-9f29-11a703d7dcc9'],
+      ['/tool/pages', '/tool/pages'],
     ]) {
       const response = await fetch(`${server.url}/set-locale`, {
         method: 'POST',
@@ -337,7 +345,7 @@ test('Switching the interface language clears the current welcome text override'
         body: new URLSearchParams({ locale: 'fr' }),
         redirect: 'manual',
       });
-      assert.equal(response.status, 302);
+      assert.equal(response.status, 303);
       assert.match(response.headers.get('set-cookie') ?? '', /^locale=fr;/);
       assert.equal(new URL(response.headers.get('location') ?? '', server.url).href, `${server.url}${expected}`);
     }

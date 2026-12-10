@@ -7,9 +7,11 @@ import { layoutAssets } from './asset-urls.js';
 import { resolveSessionUser } from './auth/session.js';
 import { initializePostgreSQL } from './db.js';
 import { getLanguageOptions, i18next, middleware as i18nMiddleware, initializeI18n } from './i18n.js';
+import { openGraphLocale } from './lib/language-paths.js';
 import { navSectionFor } from './lib/nav-section.js';
 import { profilePath } from './lib/profile-paths.js';
 import { runInRequestScope } from './lib/request-scope.js';
+import { absoluteUrl, SITE_CARD_PATH } from './lib/seo.js';
 import User from './models/user.js';
 import { registerAccountRequestRoutes } from './routes/account-requests.js';
 import { registerAuthRoutes } from './routes/auth.js';
@@ -19,6 +21,7 @@ import { registerDiscussionRoutes } from './routes/discussion.js';
 import { registerFollowRoutes } from './routes/follow.js';
 import { registerForumRoutes } from './routes/forum.js';
 import { renderAccountBanner } from './routes/lib/account-banner.js';
+import { languagePrefixMiddleware } from './routes/lib/language-prefix.js';
 import { notFoundFallback } from './routes/lib/not-found.js';
 import { registerLocaleRoutes } from './routes/locale.js';
 import { registerMediaRoutes } from './routes/media.js';
@@ -36,6 +39,7 @@ import { initializeCountryLookup } from './services/country-lookup.js';
 import { startInfoboxRefresh } from './services/infobox-service.js';
 import { startPageViewJobs } from './services/page-view-day-service.js';
 import { getUserRoles, hasRole, SITE_ADMIN_ROLE } from './services/roles.js';
+import { getSiteBaseUrl } from './services/site-config.js';
 import {
   countUnreadNotifications,
 } from './services/site-notification-service.js';
@@ -60,11 +64,15 @@ app.use('/static', (req, res, next) => {
 });
 registerPageViewDownloads(app);
 app.use('/static', express.static(path.resolve(process.cwd(), 'public')));
+app.use(languagePrefixMiddleware);
 app.use(i18nMiddleware.handle(i18next));
 app.use((req, res, next) => {
   const locale = (req.language ?? 'en') as AgpWiki.LocaleCode;
   res.locals.locale = locale;
   res.locals.languageOptions = getLanguageOptions(locale);
+  res.locals.siteDescription = req.t('site.description');
+  res.locals.siteCardUrl = absoluteUrl(getSiteBaseUrl(), SITE_CARD_PATH);
+  res.locals.ogLocale = openGraphLocale(locale);
   next();
 });
 app.use(async (req, res, next) => {

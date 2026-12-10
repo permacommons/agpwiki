@@ -1,6 +1,7 @@
 {
   site: {
     name: 'Agpedia',
+    "description": "Agpedia: Egy enciklopédia, amellyel együtt gondolkodhatsz. Kutatás MI segítségével. Közösségi felügyelettel. Közös értékek alapján.",
   },
   nav: {
     "contribute": "Működj közre",
@@ -188,6 +189,8 @@
     "wikidata": "Wikidata:",
   },
   language: {
+    "alsoAvailable": "Ez az oldal ezen a nyelven is elérhető: {{language}}.",
+    "notTranslated": "Ez az oldal még nem érhető el ezen a nyelven: {{language}}. Ezen a nyelven látható: {{shownLanguage}}.",
     selector: 'Nyelv',
     available: 'Elérhető',
   },
