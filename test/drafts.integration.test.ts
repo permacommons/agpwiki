@@ -303,7 +303,7 @@ test('MCP creates drafts and publishes them by permanent page ID', async () => {
     assert.equal((published.structuredContent as { slug: string }).slug, prefix);
     const page = await findCurrentPageBySlugOrAlias(`draft/${prefix}`);
     assert.equal(page?.slug, prefix);
-    const history = await call('wiki_listRevisions', { slug: prefix });
+    const history = await call('history_list', { kind: 'page', slug: prefix });
     const tags = (history.structuredContent as { revisions: Array<{ revTags: string[] }> }).revisions[0].revTags;
     assert.ok(tags.includes('publish'));
     assert.ok(tags.includes('agent:draft-flow-test'));

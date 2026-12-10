@@ -362,7 +362,8 @@ test('changes_since merges every kind and pages through timestamp ties', async (
     since: '2090-01-01T00:00:00Z', slug, kinds: ['check'],
   }, user.id);
   assert.deepEqual(history.changes.map(change => change.kind === 'check' ? change.checkId : null), [check.id, check.id]);
-  const diff = await call<{ checkId: string; fields: Record<string, unknown> }>(tools, 'page_check_diffRevisions', {
+  const diff = await call<{ checkId: string; fields: Record<string, unknown> }>(tools, 'history_diff', {
+    kind: 'check',
     checkId: changedCheck.checkId,
     fromRevId: changedCheck.prevRevId,
     toRevId: changedCheck.revId,

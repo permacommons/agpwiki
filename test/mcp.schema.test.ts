@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { createMcpServer } from '../src/mcp/core.js';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+
+import { createMcpServer, SERVER_INSTRUCTIONS } from '../src/mcp/core.js';
 import { toValidationErrorFromZod } from '../src/mcp/errors.js';
 
 const getSchemaShape = (schema: unknown): Record<string, { description?: string }> => {
@@ -29,32 +32,17 @@ test('MCP tools expose review annotations', () => {
 
   const readOnlyTools = new Set([
     'citation_query',
-    'blog_listRevisions',
-    'blog_diffRevisions',
     'blog_readPost',
-    'blog_readRevision',
-    'citation_listRevisions',
-    'citation_diffRevisions',
     'citation_read',
-    'citation_readRevision',
-    'claim_listRevisions',
-    'claim_diffRevisions',
     'claim_read',
-    'claim_readRevision',
-    'wiki_listRevisions',
-    'wiki_diffRevisions',
     'wiki_readPage',
-    'wiki_readRevision',
     'media_query',
     'media_read',
-    'media_readRevision',
-    'media_listRevisions',
-    'media_diffRevisions',
     'page_check_list',
-    'page_check_listRevisions',
-    'page_check_readRevision',
-    'page_check_diffRevisions',
-    'proposal_listPositions',
+    'history_list',
+    'history_read',
+    'history_diff',
+    'discussion_read',
     'wiki_listArticlesWithIssues',
     'wiki_findPossibleDuplicates',
     'notifications_list',
@@ -63,7 +51,7 @@ test('MCP tools expose review annotations', () => {
     'stats_topPages',
   ]);
   const additiveWriteTools = new Set([
-    'proposal_replyToPosition',
+    'discussion_post',
     'wiki_createPage',
     'citation_create',
     'blog_createPost',
@@ -149,14 +137,14 @@ test('MCP tool schemas describe localized fields', () => {
     ._registeredTools;
 
   const wikiCreate = getSchemaShape(tools.wiki_createPage.inputSchema);
-  assert.ok(wikiCreate.title?.description?.includes('agpwiki://locales'));
-  assert.ok(wikiCreate.body?.description?.includes('agpwiki://locales'));
+  assert.ok(wikiCreate.title?.description?.includes('language map'));
+  assert.ok(wikiCreate.body?.description?.includes('language map'));
   assert.ok(wikiCreate.body?.description?.includes('Each value is Markdown.'));
-  assert.ok(wikiCreate.revSummary?.description?.includes('agpwiki://locales'));
+  assert.ok(wikiCreate.revSummary?.description?.includes('language map'));
 
   const blogCreate = getSchemaShape(tools.blog_createPost.inputSchema);
   assert.ok(blogCreate.body?.description?.includes('Each value is Markdown.'));
-  assert.ok(blogCreate.summary?.description?.includes('agpwiki://locales'));
+  assert.ok(blogCreate.summary?.description?.includes('language map'));
   assert.ok(blogCreate.canonicalLanguage?.description?.includes('agpwiki://locales'));
 
   const blogUpdate = getSchemaShape(tools.blog_updatePost.inputSchema);
@@ -187,7 +175,7 @@ test('MCP tool schemas describe localized fields', () => {
   assert.ok(wikiRemoveAlias.policyHash);
 
   const blogDelete = getSchemaShape(tools.blog_deletePost.inputSchema);
-  assert.ok(blogDelete.revSummary?.description?.includes('agpwiki://locales'));
+  assert.ok(blogDelete.revSummary?.description?.includes('language map'));
 
   const citationCreate = getSchemaShape(tools.citation_create.inputSchema);
   assert.ok(citationCreate.policyHash);
@@ -197,9 +185,9 @@ test('MCP tool schemas describe localized fields', () => {
 
   const claimCreate = getSchemaShape(tools.claim_create.inputSchema);
   assert.ok(claimCreate.policyHash);
-  assert.ok(claimCreate.assertion?.description?.includes('plain-text assertion'));
+  assert.ok(claimCreate.assertion?.description?.includes('Plain-text assertion'));
   assert.ok(claimCreate.assertion?.description?.includes('not Markdown'));
-  assert.ok(claimCreate.quote?.description?.includes('plain-text quote'));
+  assert.ok(claimCreate.quote?.description?.includes('Plain-text quote'));
   assert.ok(claimCreate.quote?.description?.includes('not Markdown'));
 
   const claimUpdate = getSchemaShape(tools.claim_update.inputSchema);
@@ -224,25 +212,39 @@ test('MCP tool schemas describe localized fields', () => {
   assert.ok(pageCheckDelete.policyHash);
 });
 
-test('MCP wiki and blog write tool descriptions document compact responses', () => {
-  const { server } = createMcpServer();
-  const tools = (server as {
-    _registeredTools: Record<string, { description?: string }>;
-  })._registeredTools;
-  const writeTools = [
-    'wiki_createPage',
-    'wiki_updatePage',
-    'wiki_applyPatch',
-    'wiki_rewriteSection',
-    'wiki_replaceExactText',
-    'blog_createPost',
-    'blog_updatePost',
-  ];
+test('MCP server instructions explain what tools share', () => {
+  for (const phrase of [
+    'policyHash',
+    'contentHash of /meta/policy',
+    'permanent ID',
+    'currentRevId',
+    'expectedRevId',
+    'baseRevId',
+    'precondition_failed',
+    'conflict',
+    'agpwiki://locales',
+    'compact metadata',
+    'possible_duplicate',
+    'notDuplicateOf',
+    'edit_war_guard',
+    'hasMore',
+    'selectedLanguage',
+  ]) {
+    assert.ok(SERVER_INSTRUCTIONS.includes(phrase), `instructions mention ${phrase}`);
+  }
+});
 
-  for (const name of writeTools) {
-    const description = tools[name]?.description ?? '';
-    assert.ok(description.includes('omit full body content'), `${name} documents body omission`);
-    assert.ok(description.includes('Use the read tool'), `${name} points callers to read tools`);
+test('MCP tools that take policyHash point to the instructions', () => {
+  const { server } = createMcpServer();
+  const tools = (server as { _registeredTools: Record<string, { inputSchema: unknown }> })
+    ._registeredTools;
+  for (const [name, tool] of Object.entries(tools)) {
+    const policyHash = getSchemaShape(tool.inputSchema).policyHash;
+    if (!policyHash) continue;
+    assert.ok(
+      policyHash.description?.includes('contentHash of /meta/policy'),
+      `${name} policyHash says what to pass`
+    );
   }
 });
 
@@ -277,27 +279,6 @@ test('MCP update tools accept an optional expected revision', () => {
     );
     assert.equal(field.safeParse('not-a-uuid').success, false, `${name} ${param} rejects non-UUIDs`);
     assert.ok(field.description?.includes('currentRevId'), `${name} ${param} names currentRevId`);
-
-    const description = tools[name]?.description ?? '';
-    assert.ok(description.includes(param), `${name} description mentions ${param}`);
-    assert.ok(
-      description.includes('precondition_failed') && description.includes('conflict'),
-      `${name} description explains how to recover from revision errors`
-    );
-  }
-
-  for (const name of [
-    'wiki_readPage',
-    'blog_readPost',
-    'citation_read',
-    'claim_read',
-    'media_read',
-    'page_check_list',
-  ]) {
-    assert.ok(
-      tools[name]?.description?.includes('currentRevId'),
-      `${name} description points callers to currentRevId`
-    );
   }
 });
 
@@ -308,13 +289,12 @@ test('MCP tool schema hints describe character caps', () => {
 
   const wikiCreate = getSchemaShape(tools.wiki_createPage.inputSchema);
   assert.ok(wikiCreate.slug?.description?.includes('Max 200 characters'));
-  assert.ok(wikiCreate.title?.description?.includes('Max 200 characters per language'));
-  assert.ok(wikiCreate.body?.description?.includes('Max 50000 characters per language'));
-  assert.ok(wikiCreate.canonicalLanguage?.description?.includes('Max 8 characters'));
-  assert.ok(wikiCreate.revSummary?.description?.includes('Max 300 characters per language'));
+  assert.ok(wikiCreate.title?.description?.includes('Max 200 characters each'));
+  assert.ok(wikiCreate.body?.description?.includes('Max 50000 characters each'));
+  assert.ok(wikiCreate.revSummary?.description?.includes('Max 300 characters each'));
 
   const blogCreate = getSchemaShape(tools.blog_createPost.inputSchema);
-  assert.ok(blogCreate.summary?.description?.includes('Max 500 characters per language'));
+  assert.ok(blogCreate.summary?.description?.includes('Max 500 characters each'));
 
   const citationUpdate = getSchemaShape(tools.citation_update.inputSchema);
   assert.ok(citationUpdate.key?.description?.includes('Max 200 characters'));
@@ -322,19 +302,19 @@ test('MCP tool schema hints describe character caps', () => {
 
   const claimCreate = getSchemaShape(tools.claim_create.inputSchema);
   assert.ok(claimCreate.claimId?.description?.includes('Max 200 characters'));
-  assert.ok(claimCreate.assertion?.description?.includes('Max 2000 characters per language'));
-  assert.ok(claimCreate.quote?.description?.includes('Max 4000 characters per language'));
+  assert.ok(claimCreate.assertion?.description?.includes('Max 2000 characters each'));
+  assert.ok(claimCreate.quote?.description?.includes('Max 4000 characters each'));
   assert.ok(claimCreate.locatorType?.description?.includes('Max 32 characters'));
-  assert.ok(claimCreate.locatorValue?.description?.includes('Max 200 characters per language'));
-  assert.ok(claimCreate.locatorLabel?.description?.includes('Max 200 characters per language'));
+  assert.ok(claimCreate.locatorValue?.description?.includes('Max 200 characters each'));
+  assert.ok(claimCreate.locatorLabel?.description?.includes('Max 200 characters each'));
 
   const pageCheckCreate = getSchemaShape(tools.page_check_create.inputSchema);
   assert.ok(pageCheckCreate.type?.description?.includes('Max 64 characters'));
   assert.ok(pageCheckCreate.status?.description?.includes('Max 32 characters'));
   assert.ok(
-    pageCheckCreate.checkResults?.description?.includes('Max 2000 characters per language')
+    pageCheckCreate.checkResults?.description?.includes('Max 2000 characters each')
   );
-  assert.ok(pageCheckCreate.notes?.description?.includes('Max 10000 characters per language'));
+  assert.ok(pageCheckCreate.notes?.description?.includes('Max 10000 characters each'));
 });
 
 test('MCP localized field validation errors mention language maps', () => {
@@ -351,10 +331,15 @@ test('MCP localized field validation errors mention language maps', () => {
     invalidTitle.error?.issues.some(issue => issue.message.includes('agpwiki://locales'))
   );
 
-  const wikiDiffSchema = tools.wiki_diffRevisions.inputSchema as {
+  const historyDiffSchema = tools.history_diff.inputSchema as {
     safeParse: (value: unknown) => { success: boolean; error?: { issues: { message: string }[] } };
   };
-  const invalidLang = wikiDiffSchema.safeParse({ slug: 'test', fromRevId: 'rev', lang: 123 });
+  const invalidLang = historyDiffSchema.safeParse({
+    kind: 'page',
+    slug: 'test',
+    fromRevId: 'rev',
+    lang: 123,
+  });
   assert.equal(invalidLang.success, false);
   assert.ok(invalidLang.error?.issues.some(issue => issue.message.includes('agpwiki://locales')));
 });
@@ -401,10 +386,11 @@ test('MCP schema validates revision IDs as UUIDs', () => {
   const tools = (server as { _registeredTools: Record<string, { inputSchema: unknown }> })
     ._registeredTools;
 
-  const wikiReadRevisionSchema = tools.wiki_readRevision.inputSchema as {
+  const historyReadSchema = tools.history_read.inputSchema as {
     safeParse: (value: unknown) => { success: boolean; error?: { issues: { message: string }[] } };
   };
-  const invalidRevId = wikiReadRevisionSchema.safeParse({
+  const invalidRevId = historyReadSchema.safeParse({
+    kind: 'page',
     slug: 'test',
     revId: 'not-a-uuid',
   });
@@ -486,4 +472,103 @@ test('MCP locales resource returns supported locales', async () => {
   assert.equal(payload.uiLocale, 'en');
   assert.ok(Array.isArray(payload.supportedLocales));
   assert.ok(payload.supportedLocales?.includes('en'));
+});
+
+type ListedTool = { name: string; inputSchema: Record<string, unknown> };
+
+const listToolsFor = async (userRoles: string[]) => {
+  const { server } = createMcpServer({ userRoles, skipPolicyCheck: true });
+  const client = new Client({ name: 'schema-test', version: '1.0.0' });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  await server.connect(serverTransport);
+  await client.connect(clientTransport);
+  const { tools } = await client.listTools();
+  await client.close();
+  return tools as ListedTool[];
+};
+
+// Every agent reads the tool list on every turn, so its size is a cost
+// paid in every session. Raise a budget only with a reason.
+const TOOL_LIST_BUDGETS = [
+  { role: 'normal', userRoles: [], tools: 41, maxChars: 59_000 },
+  { role: 'blog author', userRoles: ['blog_author'], tools: 43, maxChars: 62_500 },
+  { role: 'admin', userRoles: ['wiki_admin', 'blog_admin'], tools: 51, maxChars: 69_000 },
+];
+
+for (const budget of TOOL_LIST_BUDGETS) {
+  test(`MCP tool list for a ${budget.role} stays within its size budget`, async () => {
+    const tools = await listToolsFor(budget.userRoles);
+    const size = JSON.stringify(tools).length;
+    assert.equal(tools.length, budget.tools, `${budget.role} sees ${budget.tools} tools`);
+    assert.ok(size <= budget.maxChars, `${budget.role} tool list is ${size} characters`);
+  });
+}
+
+test('MCP blog author tools and blog history are listed only for blog roles', async () => {
+  const kindsOf = (tools: ListedTool[]) => {
+    const history = tools.find(tool => tool.name === 'history_list');
+    const properties = history?.inputSchema.properties as Record<string, { enum?: string[] }>;
+    return properties.kind?.enum ?? [];
+  };
+
+  const normal = await listToolsFor([]);
+  const normalNames = new Set(normal.map(tool => tool.name));
+  assert.ok(normalNames.has('blog_readPost'));
+  assert.ok(!normalNames.has('blog_createPost'));
+  assert.ok(!normalNames.has('blog_updatePost'));
+  assert.ok(!normalNames.has('blog_deletePost'));
+  assert.ok(!kindsOf(normal).includes('blog_post'));
+  assert.ok(kindsOf(normal).includes('page'));
+
+  for (const roles of [['blog_author'], ['blog_admin']]) {
+    const tools = await listToolsFor(roles);
+    const names = new Set(tools.map(tool => tool.name));
+    assert.ok(names.has('blog_createPost'), `${roles} sees blog_createPost`);
+    assert.ok(names.has('blog_updatePost'), `${roles} sees blog_updatePost`);
+    assert.equal(names.has('blog_deletePost'), roles[0] === 'blog_admin');
+    assert.ok(kindsOf(tools).includes('blog_post'), `${roles} sees blog post history`);
+  }
+});
+
+test('MCP tool list uses compact formats for IDs, timestamps and integers', async () => {
+  const tools = await listToolsFor(['wiki_admin', 'blog_admin']);
+  const text = JSON.stringify(tools);
+  assert.ok(!text.includes('9007199254740991'), 'no safe-integer bounds');
+  assert.ok(!text.includes('"propertyNames":{"type":"string"},"additionalProperties":{"type":["string","null"]}'), 'no propertyNames on language maps');
+
+  const historyRead = tools.find(tool => tool.name === 'history_read');
+  const revId = (historyRead?.inputSchema.properties as Record<string, Record<string, unknown>>)
+    .revId;
+  assert.equal(revId?.format, 'uuid');
+  assert.equal(revId?.pattern, undefined);
+
+  const checkUpdate = tools.find(tool => tool.name === 'page_check_update');
+  const completedAt = (checkUpdate?.inputSchema.properties as Record<string, { anyOf?: unknown[] }>)
+    .completedAt;
+  assert.deepEqual(completedAt?.anyOf?.[0], { type: 'string', format: 'date-time' });
+
+  const { server } = createMcpServer();
+  const registered = (server as { _registeredTools: Record<string, { inputSchema: unknown }> })
+    ._registeredTools;
+  const checkSchema = registered.page_check_update.inputSchema as {
+    safeParse: (value: unknown) => { success: boolean };
+  };
+  const base = {
+    checkId: '3f5c2a4e-8b1d-4c6e-9f0a-1b2c3d4e5f60',
+    policyHash: 'hash',
+    revSummary: { en: 'update' },
+  };
+  assert.equal(checkSchema.safeParse({ ...base, completedAt: '2026-01-02T03:04:05Z' }).success, true);
+  assert.equal(checkSchema.safeParse({ ...base, completedAt: 'yesterday' }).success, false);
+  assert.equal(checkSchema.safeParse({ ...base, checkId: 'not-a-uuid' }).success, false);
+  assert.equal(
+    checkSchema.safeParse({
+      ...base,
+      metrics: {
+        issues_found: { high: -1, medium: 0, low: 0 },
+        issues_fixed: { high: 0, medium: 0, low: 0 },
+      },
+    }).success,
+    false
+  );
 });

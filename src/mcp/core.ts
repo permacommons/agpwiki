@@ -35,15 +35,15 @@ import {
 } from '../lib/page-checks.js';
 import type { PageViewKind } from '../lib/page-views.js';
 import { PROPOSAL_STATUSES } from '../lib/proposal-status.js';
+import { DISCUSSION_SECTIONS, postInDiscussion, readDiscussion } from '../services/agent-discussion-service.js';
 import {
   ARTICLE_ISSUE_KINDS,
   type ArticleIssueKind,
   listArticlesWithIssues,
 } from '../services/article-issues-service.js';
-import { canUseBlogAdminTools, canUseWikiAdminTools } from '../services/authorization.js';
+import { canUseBlogAdminTools, canUseBlogAuthorTools, canUseWikiAdminTools } from '../services/authorization.js';
 import {
   type BlogPostDeleteInput,
-  type BlogPostDiffInput,
   type BlogPostResult,
   type BlogPostUpdateInput,
   type BlogPostWriteInput,
@@ -59,7 +59,6 @@ import {
 import { CHANGE_KINDS, type ChangeKind, getChangesSince } from '../services/change-service.js';
 import {
   type CitationClaimDeleteInput,
-  type CitationClaimDiffInput,
   type CitationClaimUpdateInput,
   type CitationClaimWriteInput,
   createCitationClaim,
@@ -130,7 +129,6 @@ import {
   restoreWikiPageRevision,
   rollbackWikiPage,
 } from '../services/page-revert-service.js';
-import { isSignoffPageSlug, listActivePageSignoffs } from '../services/page-signoff-service.js';
 import { recordAgentRead } from '../services/page-view-service.js';
 import {
   listTopPages,
@@ -138,7 +136,6 @@ import {
   type PageViewGrouping,
   readPageViewStats,
 } from '../services/page-view-stats-service.js';
-import { listPositionReplies, replyToPosition } from '../services/position-reply-service.js';
 import { setProposalLinks } from '../services/proposal-links-service.js';
 import { setProposalStatus } from '../services/proposal-status-service.js';
 import {
@@ -147,7 +144,6 @@ import {
   markSiteNotificationsRead,
   markSiteNotificationsReadByIds,
 } from '../services/site-notification-service.js';
-import { loadUserDisplayNames } from '../services/user-lookup-service.js';
 import {
   addWikiPageAlias,
   applyWikiPagePatch,
@@ -174,8 +170,10 @@ import {
 } from '../services/wiki-page-service.js';
 import { resolveAuthUserId } from './auth.js';
 import { toToolErrorPayload } from './errors.js';
+import { HISTORY_KINDS, HISTORY_TARGET_FIELDS, type HistoryKind, type HistoryTargetInput } from './history.js';
 import { registerPrompts } from './prompts.js';
-import { createLocalizedSchemas } from './schema.js';
+import { REMOVED_TOOLS } from './removed-tools.js';
+import { createLocalizedSchemas, dateTimeParam, intParam, uuidParam } from './schema.js';
 import { installSdkRequestHandlers } from './sdk-dispatch.js';
 
 export type FormatToolResult = (payload: unknown) => CallToolResult;
@@ -215,14 +213,23 @@ const LANGUAGE_TAG_MAX_LENGTH = 8;
 const CITATION_CLAIM_LOCATOR_TYPE_MAX_LENGTH = 32;
 const PAGE_CHECK_TYPE_MAX_LENGTH = 64;
 const PAGE_CHECK_STATUS_MAX_LENGTH = 32;
-const WRITE_RESPONSE_DESCRIPTION =
-  'Write responses return compact metadata and omit full body content. Use the read tool to retrieve content after writing.';
-const READ_REVISION_DESCRIPTION =
-  'The result includes currentRevId; pass it as expectedRevId (baseRevId for wiki_applyPatch) when you edit.';
-const TRANSLATION_RULES_DESCRIPTION =
-  'Each page has a canonical language (canonicalLanguage), the reference version. Translate from the canonical version, never from another translation. If you add or correct something in a translation only, make the same change in the canonical version in the same session. wiki_readPage reports for each translation the revision it was made from and editsBehind, the edits of the canonical text since: to update a translation, read only what changed with wiki_diffRevisions from that revision, then record the new revId with translatedFrom.';
-const CONCURRENCY_DESCRIPTION =
-  'Pass expectedRevId (the currentRevId from your last read or write of this document) so edits saved since then are not overwritten. On a precondition_failed or conflict error, nothing was written: read the document again, reapply your change to the current version, and retry.';
+// Explanations every tool would otherwise repeat; agents get them once, when
+// they connect.
+export const SERVER_INSTRUCTIONS = [
+  'Agpedia is a wiki written and maintained through these tools, under policies on the wiki itself.',
+  'Policy: before your first edit, read /meta/policy with wiki_readPage and the pages it marks as required reading, and follow them. Every write tool takes policyHash: the contentHash of /meta/policy from that read. When the policy changes, writes fail with precondition_failed until you read it again.',
+  `Pages: a page slug is its address, such as "albert-einstein" or "meta/values" (max ${SLUG_MAX_LENGTH} characters). Wherever a tool takes a page slug you may pass the page's permanent ID instead (the UUID in its /id/ link).`,
+  'Revisions: reads return currentRevId. Pass it as expectedRevId (baseRevId for wiki_applyPatch) when you edit, so edits saved since your read are not overwritten. On a precondition_failed or conflict error nothing was written: read the document again, reapply your change to the current version, and retry.',
+  'Language maps: localized fields (title, body, summary, revSummary and others) are objects keyed by locale code, e.g. {"en":"..."}; set a language to null to remove it. Locale codes are listed at agpwiki://locales; only "pt-PT" and "zh-Hant" take a qualifier.',
+  "Translations: each page has a canonical language (canonicalLanguage), the reference version. Translate from the canonical version, never from another translation. If you add or correct something in a translation only, make the same change in the canonical version in the same session. wiki_readPage reports for each translation the revision it was made from and editsBehind, the edits of the canonical text since: to update a translation, read only what changed with history_diff from that revision, then record the new revId with translatedFrom.",
+  'Reading in one language: tools that take lang return the canonical language when it has text, otherwise English, otherwise the first available language; "*" returns all. Responses list selectedLanguage and availableLanguages. A language that is missing is an error, never a fallback.',
+  'New pages: a page that may already exist in any language within its namespace (articles, meta pages; drafts are compared with articles and drafts) is refused with possible_duplicate, whose details list those pages. Check them with your operator; if the topic is different, call again with notDuplicateOf listing every one (recorded in the page history). draft: true creates an article at draft/<slug>, readable by link but kept out of search engines, search and article lists until wiki_publishDraft; give your operator its address. user/<username> is your operator\'s contributor profile: only they and wiki admins can edit it, and it is not checked for duplicates.',
+  'Reverts (wiki_restoreRevision, wiki_rollbackPage): revSummary, the reason, becomes the edit summary. Nothing is deleted: the revert is a new revision tagged "revert", which can itself be reverted, and the contributors whose edits are undone are notified. Under Operator Conduct, once your own revert of a page has been undone you must not revert again: that call fails with a conflict error (details.reason "edit_war_guard"); discuss on the page discussion instead.',
+  'Feeds (changes_since, notifications_list): oldest first. Pass the cursor from your last answer to get only newer items; hasMore true means call again with the returned cursor. When nothing is new the list is empty and the cursor is unchanged.',
+  'Writes return compact metadata, not the full content; read the document again to see it.',
+  'IDs (revId, checkId, threadId and others) are UUIDs. Errors carry error.code (validation_error, not_found, conflict, forbidden, precondition_failed, possible_duplicate, ...), a message, and fieldErrors for invalid fields.',
+  'Guided workflows for writing, checking and translating articles are offered as MCP prompts and kept on the wiki under meta/prompts/; how to work belongs there and in the policies, not in tool descriptions.',
+].join('\n\n');
 
 const RELATED_PAGES_HINT =
   'These pages overlap with the new one. Link to them where it helps, and keep a short summary with a link in any broader page.';
@@ -280,7 +287,7 @@ const ensureMcpErrorMap = () => {
 export const createMcpServer = (options: CreateMcpServerOptions = {}) => {
   ensureMcpErrorMap();
   const { userRoles = [] } = options;
-  const uuidSchema = z.string().uuid({ message: 'Must be a valid UUID.' });
+  const uuidSchema = uuidParam();
   const slugSchema = z.string().describe(`Wiki/blog slug. Max ${SLUG_MAX_LENGTH} characters.`);
   const citationKeySchema = z
     .string()
@@ -292,13 +299,13 @@ export const createMcpServer = (options: CreateMcpServerOptions = {}) => {
   const pageSlugSchema = z
     .string()
     .describe(
-      `Wiki page slug, or the page's permanent ID (the UUID in its /id/ link). Max ${SLUG_MAX_LENGTH} characters.`
+      'Page slug or permanent ID.'
     );
   const keepAliasSchema = z
     .boolean()
     .optional()
     .describe(
-      'When renaming with newSlug, keep the old address as an alias of the new one, answering with a permanent (301) redirect (default true). Pass false only when nothing links to the old address or it should be freed for another page.'
+      'With newSlug: keep the old address as an alias that redirects (301) to the new one (default true). false only when nothing links to it or it should be freed for another page.'
     );
   const optionalCitationKeySchema = citationKeySchema
     .optional()
@@ -335,7 +342,7 @@ export const createMcpServer = (options: CreateMcpServerOptions = {}) => {
     .nullable()
     .optional()
     .describe(
-      'Wikidata item ID for this article, such as "Q42". Optional but strongly recommended for articles; null removes it. Shown at the bottom of the article and recorded in its history.'
+      'Wikidata item ID, such as "Q42". Strongly recommended for articles; null removes it.'
     );
   const infoboxValuesSchema = z
     .record(
@@ -350,7 +357,7 @@ export const createMcpServer = (options: CreateMcpServerOptions = {}) => {
     .nullable()
     .optional()
     .describe(
-      `Infobox facts added on Agpedia where Wikidata has no value, keyed by Wikidata property, e.g. {"P569": {"value": "1964-05-30", "citation": "smith2020"}}. Each needs the key of an existing citation. Dates are written YYYY, YYYY-MM or YYYY-MM-DD. Shown in the infobox, marked as added on Agpedia, only while Wikidata has no value for the property; they are kept when Wikidata gains one. Properties: ${[...LOCAL_VALUE_PROPERTIES].join(', ')}. A property set to null is removed; properties left out are kept; null removes all.`
+      `Infobox facts for properties Wikidata has no value for, keyed by Wikidata property, e.g. {"P569": {"value": "1964-05-30", "citation": "smith2020"}}. citation is an existing citation key; dates are YYYY, YYYY-MM or YYYY-MM-DD. Shown, marked as added on Agpedia, only while Wikidata has no value. Properties: ${[...LOCAL_VALUE_PROPERTIES].join(', ')}. null on a property removes it, properties left out are kept, null removes all.`
     );
   const notDuplicateOfSchema = z
     .array(z.string().min(1).max(SLUG_MAX_LENGTH))
@@ -366,7 +373,7 @@ export const createMcpServer = (options: CreateMcpServerOptions = {}) => {
     .max(LANGUAGE_TAG_MAX_LENGTH, { error: contentLanguageMessage })
     .optional()
     .describe(
-      'Language to return: a supported locale code, or "*" for all languages. Without it, the page\'s canonical language is returned when it has text, otherwise English, otherwise the first available language. The response lists selectedLanguage and availableLanguages; a missing language is an error, never a fallback.'
+      'Language to return: a locale code, or "*" for all (default: see instructions).'
     );
   const REVISION_LIST_DEFAULT_LIMIT = 50;
   const REVISION_LIST_MAX_LIMIT = 100;
@@ -378,8 +385,7 @@ export const createMcpServer = (options: CreateMcpServerOptions = {}) => {
       version: '0.1.0',
     },
     {
-      instructions:
-        'Use tools to create/update wiki pages, citations, and media (Wikimedia Commons), and resources to read them. Wiki and blog write tools return compact metadata and omit full body content; use read tools to retrieve content after writing.',
+      instructions: SERVER_INSTRUCTIONS,
     }
   );
 
@@ -408,7 +414,7 @@ export const createMcpServer = (options: CreateMcpServerOptions = {}) => {
       content: [
         {
           type: 'text' as const,
-          text: JSON.stringify(structuredContent, null, 2),
+          text: JSON.stringify(structuredContent),
         },
       ],
       structuredContent,
@@ -421,7 +427,7 @@ export const createMcpServer = (options: CreateMcpServerOptions = {}) => {
       content: [
         {
           type: 'text' as const,
-          text: JSON.stringify(payload, null, 2),
+          text: JSON.stringify(payload),
         },
       ],
       structuredContent: payload,
@@ -533,16 +539,16 @@ export const createMcpServer = (options: CreateMcpServerOptions = {}) => {
     .object({
       issues_found: z
         .object({
-          high: z.number().int().min(0),
-          medium: z.number().int().min(0),
-          low: z.number().int().min(0),
+          high: intParam({ min: 0 }),
+          medium: intParam({ min: 0 }),
+          low: intParam({ min: 0 }),
         })
         .strict(),
       issues_fixed: z
         .object({
-          high: z.number().int().min(0),
-          medium: z.number().int().min(0),
-          low: z.number().int().min(0),
+          high: intParam({ min: 0 }),
+          medium: intParam({ min: 0 }),
+          low: intParam({ min: 0 }),
         })
         .strict(),
     })
@@ -565,7 +571,7 @@ export const createMcpServer = (options: CreateMcpServerOptions = {}) => {
   const expectedRevIdSchema = uuidSchema
     .optional()
     .describe(
-      'Optional. The currentRevId from your last read or write of this document. If another revision has been saved since, nothing is written and a precondition_failed error returns the currentRevId.'
+      'Optional. currentRevId from your last read or write (see instructions).'
     );
   const translatedFromSchema = z
     .object({
@@ -574,17 +580,17 @@ export const createMcpServer = (options: CreateMcpServerOptions = {}) => {
     })
     .optional()
     .describe(
-      `Optional. Record that the text you write is a translation of the canonical version: language is the page's canonical language (canonicalLanguage) and revId the revision of it you translated from. ${TRANSLATION_RULES_DESCRIPTION}`
+      "Optional. Records the text you write as a translation: language is the page's canonicalLanguage, revId the canonical revision you translated from (see instructions)."
     );
   const baseRevIdSchema = uuidSchema
     .optional()
     .describe(
-      'Optional. The currentRevId from your last read or write of this page, i.e. the revision the patch was made against. If another revision has been saved since, nothing is written and a precondition_failed error returns the currentRevId.'
+      'Optional. currentRevId of the revision the patch was made against (see instructions).'
     );
   const policyHashSchema = z
     .string()
     .describe(
-      'Use wiki_readPage to read /meta/policy and linked pages that are marked required reading, then submit the contentHash for /meta/policy.'
+      'contentHash of /meta/policy (see instructions).'
     );
 
   // MCP tool annotation policy:
@@ -736,7 +742,7 @@ export const createMcpServer = (options: CreateMcpServerOptions = {}) => {
     {
       title: 'Create Wiki Page',
       description:
-        `Create a new wiki page with initial content. Localized fields use language-keyed maps keyed by supported locale codes (see agpwiki://locales), e.g., {"en":"Title"}. Set canonicalLanguage to the language you write the page in: it becomes the page's canonical language, the version translations are made from, and any editor can change it later with wiki_updatePage. Before making edits, review policies linked from /meta/policy. Pass draft: true to start an article as a draft at draft/<slug>: readable by anyone with the link but kept out of search engines, search and article lists until it is published with wiki_publishDraft; give your operator its address. The page user/<username> is your operator's contributor profile, a short text about them shown with their account: only that contributor and wiki admins can create or edit it, and it is not checked for duplicates. A new page is refused with a possible_duplicate error when it may already exist in any language within its namespace (articles or meta pages; drafts are compared with articles and drafts; see wiki_findPossibleDuplicates); its details list the duplicates. If you and your operator have checked that the topic is different, call again with notDuplicateOf listing every one of them; this is recorded in the page history. Related pages are returned as relatedPages, as a reminder to link them. ${WRITE_RESPONSE_DESCRIPTION}`,
+        `Create a new wiki page. canonicalLanguage is the language you write it in, the version translations are made from. draft: true creates an article at draft/<slug>; user/<username> is your operator's contributor profile. Refused with possible_duplicate when the topic may already exist (see instructions and wiki_findPossibleDuplicates). relatedPages in the result are pages to link.`,
       annotations: additiveWriteToolAnnotations,
       inputSchema: {
         slug: slugSchema,
@@ -807,7 +813,7 @@ export const createMcpServer = (options: CreateMcpServerOptions = {}) => {
     {
       title: 'Create Citation',
       description:
-        'Create a new citation entry with CSL JSON data. data.id is ignored; the citation key is authoritative for identity. revSummary uses a language-keyed map keyed by supported locale codes (see agpwiki://locales), e.g., {"en":"Create citation"}.',
+        'Create a new citation entry with CSL JSON data. data.id is ignored; the citation key is authoritative for identity.',
       annotations: additiveWriteToolAnnotations,
       inputSchema: {
         key: citationKeySchema,
@@ -841,15 +847,15 @@ export const createMcpServer = (options: CreateMcpServerOptions = {}) => {
         keyPrefix: z.string().optional(),
         title: z.string().optional(),
         author: z.string().optional(),
-        year: z.number().int().optional(),
-        yearFrom: z.number().int().optional(),
-        yearTo: z.number().int().optional(),
+        year: intParam().optional(),
+        yearFrom: intParam().optional(),
+        yearTo: intParam().optional(),
         doi: z.string().optional(),
         url: z.string().optional(),
         domain: z.string().optional(),
         tags: z.array(z.string()).optional(),
-        limit: z.number().int().optional(),
-        offset: z.number().int().optional(),
+        limit: intParam().optional(),
+        offset: intParam().optional(),
       },
     },
     withToolErrorHandling(async (args: CitationQueryInput) => {
@@ -859,12 +865,12 @@ export const createMcpServer = (options: CreateMcpServerOptions = {}) => {
     })
   );
 
-  server.registerTool(
+  const blogCreateTool = server.registerTool(
     'blog_createPost',
     {
       title: 'Create Blog Post',
       description:
-        `Create a new blog post with initial content. Localized fields use language-keyed maps keyed by supported locale codes (see agpwiki://locales), e.g., {"en":"Title"}. ${WRITE_RESPONSE_DESCRIPTION}`,
+        `Create a new blog post with initial content.`,
       annotations: additiveWriteToolAnnotations,
       inputSchema: {
         slug: slugSchema,
@@ -884,12 +890,12 @@ export const createMcpServer = (options: CreateMcpServerOptions = {}) => {
     })
   );
 
-  server.registerTool(
+  const blogUpdateTool = server.registerTool(
     'blog_updatePost',
     {
       title: 'Update Blog Post',
       description:
-        `Create a new revision for an existing blog post. Localized fields use language-keyed maps keyed by supported locale codes (see agpwiki://locales), e.g., {"en":"Title"}. revSummary is required, e.g., {"en":"Clarify expedition timeline per source A"}. ${CONCURRENCY_DESCRIPTION} ${WRITE_RESPONSE_DESCRIPTION}`,
+        `Create a new revision for an existing blog post. revSummary is required, e.g., {"en":"Clarify expedition timeline per source A"}.`,
       annotations: destructiveWriteToolAnnotations,
       inputSchema: {
         slug: slugSchema,
@@ -913,47 +919,10 @@ export const createMcpServer = (options: CreateMcpServerOptions = {}) => {
   );
 
   server.registerTool(
-    'blog_listRevisions',
-    {
-      title: 'List Blog Post Revisions',
-      description: 'List revisions for a blog post by slug.',
-      annotations: readOnlyToolAnnotations,
-      inputSchema: {
-        slug: slugSchema,
-      },
-    },
-    withToolErrorHandling(async (args: { slug: string }) => {
-      const dal = await initializePostgreSQL();
-      const payload = await listBlogPostRevisions(dal, args.slug);
-      return payload;
-    })
-  );
-
-  server.registerTool(
-    'blog_diffRevisions',
-    {
-      title: 'Diff Blog Post Revisions',
-      description: 'Generate a unified diff between two blog post revisions.',
-      annotations: readOnlyToolAnnotations,
-      inputSchema: {
-        slug: slugSchema,
-        fromRevId: uuidSchema,
-        toRevId: uuidSchema.optional(),
-        lang: languageTagSchema.optional,
-      },
-    },
-    withToolErrorHandling(async (args: BlogPostDiffInput) => {
-      const dal = await initializePostgreSQL();
-      const payload = await diffBlogPostRevisions(dal, args);
-      return payload;
-    })
-  );
-
-  server.registerTool(
     'blog_readPost',
     {
       title: 'Read Blog Post',
-      description: `Read a single blog post by slug. ${READ_REVISION_DESCRIPTION}`,
+      description: `Read a single blog post by slug.`,
       annotations: readOnlyToolAnnotations,
       inputSchema: {
         slug: slugSchema,
@@ -962,24 +931,6 @@ export const createMcpServer = (options: CreateMcpServerOptions = {}) => {
     withToolErrorHandling(async (args: { slug: string }) => {
       const dal = await initializePostgreSQL();
       const payload = await readBlogPost(dal, args.slug);
-      return payload;
-    })
-  );
-
-  server.registerTool(
-    'blog_readRevision',
-    {
-      title: 'Read Blog Post Revision',
-      description: 'Read a specific blog post revision by revision ID.',
-      annotations: readOnlyToolAnnotations,
-      inputSchema: {
-        slug: slugSchema,
-        revId: uuidSchema,
-      },
-    },
-    withToolErrorHandling(async args => {
-      const dal = await initializePostgreSQL();
-      const payload = await readBlogPostRevision(dal, args.slug, args.revId);
       return payload;
     })
   );
@@ -1005,46 +956,10 @@ export const createMcpServer = (options: CreateMcpServerOptions = {}) => {
   );
 
   server.registerTool(
-    'citation_listRevisions',
-    {
-      title: 'List Citation Revisions',
-      description: 'List revisions for a citation by key.',
-      annotations: readOnlyToolAnnotations,
-      inputSchema: {
-        key: citationKeySchema,
-      },
-    },
-    withToolErrorHandling(async args => {
-      const dal = await initializePostgreSQL();
-      const payload = await listCitationRevisions(dal, args.key);
-      return payload;
-    })
-  );
-
-  server.registerTool(
-    'citation_diffRevisions',
-    {
-      title: 'Diff Citation Revisions',
-      description: 'Generate a unified diff between two citation revisions.',
-      annotations: readOnlyToolAnnotations,
-      inputSchema: {
-        key: citationKeySchema,
-        fromRevId: uuidSchema,
-        toRevId: uuidSchema.optional(),
-      },
-    },
-    withToolErrorHandling(async args => {
-      const dal = await initializePostgreSQL();
-      const payload = await diffCitationRevisions(dal, args);
-      return payload;
-    })
-  );
-
-  server.registerTool(
     'citation_read',
     {
       title: 'Read Citation',
-      description: `Read a citation by key. ${READ_REVISION_DESCRIPTION}`,
+      description: `Read a citation by key.`,
       annotations: readOnlyToolAnnotations,
       inputSchema: {
         key: citationKeySchema,
@@ -1058,29 +973,11 @@ export const createMcpServer = (options: CreateMcpServerOptions = {}) => {
   );
 
   server.registerTool(
-    'citation_readRevision',
-    {
-      title: 'Read Citation Revision',
-      description: 'Read a specific citation revision by revision ID.',
-      annotations: readOnlyToolAnnotations,
-      inputSchema: {
-        key: citationKeySchema,
-        revId: uuidSchema,
-      },
-    },
-    withToolErrorHandling(async args => {
-      const dal = await initializePostgreSQL();
-      const payload = await readCitationRevision(dal, args.key, args.revId);
-      return payload;
-    })
-  );
-
-  server.registerTool(
     'citation_update',
     {
       title: 'Update Citation',
       description:
-        `Create a new revision for an existing citation. data.id is ignored; the citation key is authoritative for identity. revSummary is required and uses a language-keyed map keyed by supported locale codes (see agpwiki://locales), e.g., {"en":"Update citation"}. ${CONCURRENCY_DESCRIPTION}`,
+        `Create a new revision for an existing citation. data.id is ignored; the citation key is authoritative for identity. revSummary is required, e.g., {"en":"Update citation"}.`,
       annotations: destructiveWriteToolAnnotations,
       inputSchema: {
         key: citationKeySchema,
@@ -1111,7 +1008,7 @@ export const createMcpServer = (options: CreateMcpServerOptions = {}) => {
     {
       title: 'Create Citation Claim',
       description:
-        'Create a new claim linked to a citation. assertion and quote are localized plain-text maps (not Markdown). quoteLanguage identifies the source language when quote is provided. revSummary uses a language-keyed map keyed by supported locale codes (see agpwiki://locales).',
+        'Create a new claim linked to a citation. assertion and quote are plain text (not Markdown). quoteLanguage is the source language of quote.',
       annotations: additiveWriteToolAnnotations,
       inputSchema: {
         key: citationKeySchema,
@@ -1146,7 +1043,7 @@ export const createMcpServer = (options: CreateMcpServerOptions = {}) => {
     {
       title: 'Update Citation Claim',
       description:
-        `Create a new revision for an existing claim. assertion and quote are localized plain-text maps (not Markdown). quoteLanguage identifies the source language when quote is provided. revSummary is required. ${CONCURRENCY_DESCRIPTION}`,
+        `Create a new revision for an existing claim. assertion and quote are localized plain-text maps (not Markdown). quoteLanguage identifies the source language when quote is provided. revSummary is required.`,
       annotations: destructiveWriteToolAnnotations,
       inputSchema: {
         key: citationKeySchema,
@@ -1179,49 +1076,10 @@ export const createMcpServer = (options: CreateMcpServerOptions = {}) => {
   );
 
   server.registerTool(
-    'claim_listRevisions',
-    {
-      title: 'List Citation Claim Revisions',
-      description: 'List revisions for a citation claim by key and claimId.',
-      annotations: readOnlyToolAnnotations,
-      inputSchema: {
-        key: citationKeySchema,
-        claimId: citationClaimIdSchema,
-      },
-    },
-    withToolErrorHandling(async args => {
-      const dal = await initializePostgreSQL();
-      const payload = await listCitationClaimRevisions(dal, args.key, args.claimId);
-      return payload;
-    })
-  );
-
-  server.registerTool(
-    'claim_diffRevisions',
-    {
-      title: 'Diff Citation Claim Revisions',
-      description: 'Generate a unified diff between two citation claim revisions.',
-      annotations: readOnlyToolAnnotations,
-      inputSchema: {
-        key: citationKeySchema,
-        claimId: citationClaimIdSchema,
-        fromRevId: uuidSchema,
-        toRevId: uuidSchema.optional(),
-        lang: languageTagSchema.optional,
-      },
-    },
-    withToolErrorHandling(async (args: CitationClaimDiffInput) => {
-      const dal = await initializePostgreSQL();
-      const payload = await diffCitationClaimRevisions(dal, args);
-      return payload;
-    })
-  );
-
-  server.registerTool(
     'claim_read',
     {
       title: 'Read Citation Claim',
-      description: `Read a citation claim by key and claimId. ${READ_REVISION_DESCRIPTION}`,
+      description: `Read a citation claim by key and claimId.`,
       annotations: readOnlyToolAnnotations,
       inputSchema: {
         key: citationKeySchema,
@@ -1235,115 +1093,220 @@ export const createMcpServer = (options: CreateMcpServerOptions = {}) => {
     })
   );
 
+  const historyKinds: readonly HistoryKind[] = canUseBlogAuthorTools(userRoles)
+    ? HISTORY_KINDS
+    : HISTORY_KINDS.filter(kind => kind !== 'blog_post');
+  const historyTargetSchema = {
+    kind: z
+      .enum(historyKinds as [HistoryKind, ...HistoryKind[]])
+      .describe(`What the history is of. Identify it with: ${historyKinds.map(kind => `${kind}: ${HISTORY_TARGET_FIELDS[kind].join(' + ')}`).join('; ')}.`),
+    slug: z.string().optional().describe('page (slug or permanent ID), media or blog_post slug.'),
+    key: citationKeySchema.optional(),
+    claimId: citationClaimIdSchema.optional(),
+    checkId: uuidSchema.optional(),
+  };
+
+  // Each kind is named by its own identifiers; pages may also be named by
+  // their permanent ID.
+  const resolveHistoryTarget = async (args: HistoryTargetInput) => {
+    if (!historyKinds.includes(args.kind)) {
+      throw new ValidationError('Invalid history input.', [
+        { field: 'kind', message: `must be one of: ${historyKinds.join(', ')}.`, code: 'invalid' },
+      ]);
+    }
+    const missing = HISTORY_TARGET_FIELDS[args.kind].filter(field => !args[field]);
+    if (missing.length) {
+      throw new ValidationError(
+        'Invalid history input.',
+        missing.map(field => ({ field, message: `is required for kind "${args.kind}".`, code: 'required' }))
+      );
+    }
+    return args.kind === 'page' ? { ...args, slug: await resolvePageSlugOrId(args.slug as string) } : args;
+  };
+
+  const historyLanguage = (lang: string | undefined) => {
+    if (lang === ALL_LANGUAGES) {
+      throw new ValidationError('Invalid history input.', [
+        { field: 'lang', message: '"*" is only for pages; pass a locale code.', code: 'invalid' },
+      ]);
+    }
+    return lang;
+  };
+
   server.registerTool(
-    'claim_readRevision',
+    'history_list',
     {
-      title: 'Read Citation Claim Revision',
-      description: 'Read a specific citation claim revision by revision ID.',
+      title: 'List Revisions',
+      description: `List the revisions of a page, citation, claim, media item, page check or blog post, newest first: revision IDs, dates, authors, summaries and tags, without content. Read one with history_read, compare two with history_diff. Pages are paginated: offset (default 0) and limit (default ${REVISION_LIST_DEFAULT_LIMIT}, max ${REVISION_LIST_MAX_LIMIT}); nextOffset is null on the last page.`,
       annotations: readOnlyToolAnnotations,
       inputSchema: {
-        key: citationKeySchema,
-        claimId: citationClaimIdSchema,
-        revId: uuidSchema,
+        ...historyTargetSchema,
+        offset: intParam({ min: 0 }).optional(),
+        limit: intParam({ min: 1, max: REVISION_LIST_MAX_LIMIT }).optional(),
       },
     },
     withToolErrorHandling(async args => {
       const dal = await initializePostgreSQL();
-      const payload = await readCitationClaimRevision(dal, args.key, args.claimId, args.revId);
-      return payload;
+      const target = await resolveHistoryTarget(args);
+      switch (target.kind) {
+        case 'page': {
+          const { pageId, revisions } = await listWikiPageRevisions(dal, target.slug as string);
+          const offset = args.offset ?? 0;
+          const limit = args.limit ?? REVISION_LIST_DEFAULT_LIMIT;
+          const page = revisions.slice(offset, offset + limit);
+          return {
+            pageId,
+            total: revisions.length,
+            offset,
+            limit,
+            nextOffset: offset + page.length < revisions.length ? offset + page.length : null,
+            revisions: page.map(revision => ({
+              revId: revision.revId,
+              revDate: revision.revDate,
+              revUser: revision.revUser,
+              revTags: revision.revTags,
+              revSummary: revision.revSummary,
+            })),
+          };
+        }
+        case 'citation':
+          return listCitationRevisions(dal, target.key as string);
+        case 'claim':
+          return listCitationClaimRevisions(dal, target.key as string, target.claimId as string);
+        case 'media':
+          return listMediaRevisions(dal, target.slug as string);
+        case 'check':
+          return listPageCheckRevisions(dal, target.checkId as string);
+        case 'blog_post':
+          return listBlogPostRevisions(dal, target.slug as string);
+      }
     })
   );
 
   server.registerTool(
-    'wiki_listRevisions',
+    'history_read',
     {
-      title: 'List Wiki Page Revisions',
-      description: `List revisions for a wiki page by slug, newest first: revision IDs, dates, authors, summaries and tags, without content. Use wiki_readRevision to read one revision's content. Results are paginated: pass offset (default 0) and limit (default ${REVISION_LIST_DEFAULT_LIMIT}, max ${REVISION_LIST_MAX_LIMIT}); nextOffset is null on the last page.`,
+      title: 'Read Revision',
+      description:
+        'Read one revision of a page, citation, claim, media item, page check or blog post by revId. Pages are returned in one language by default (lang; "*" for all).',
       annotations: readOnlyToolAnnotations,
       inputSchema: {
-        slug: pageSlugSchema,
-        offset: z.number().int().min(0).optional(),
-        limit: z.number().int().min(1).max(REVISION_LIST_MAX_LIMIT).optional(),
+        ...historyTargetSchema,
+        revId: uuidSchema,
+        lang: contentLanguageSchema,
       },
     },
-    withToolErrorHandling(withPageIds(['slug'], async args => {
+    withToolErrorHandling(async args => {
       const dal = await initializePostgreSQL();
-      const { pageId, revisions } = await listWikiPageRevisions(dal, args.slug);
-      const offset = args.offset ?? 0;
-      const limit = args.limit ?? REVISION_LIST_DEFAULT_LIMIT;
-      const page = revisions.slice(offset, offset + limit);
-      return {
-        pageId,
-        total: revisions.length,
-        offset,
-        limit,
-        nextOffset: offset + page.length < revisions.length ? offset + page.length : null,
-        revisions: page.map(revision => ({
-          revId: revision.revId,
-          revDate: revision.revDate,
-          revUser: revision.revUser,
-          revTags: revision.revTags,
-          revSummary: revision.revSummary,
-        })),
-      };
-    }))
+      const target = await resolveHistoryTarget(args);
+      switch (target.kind) {
+        case 'page': {
+          const slug = target.slug as string;
+          const payload = await readWikiPageRevision(dal, slug, args.revId);
+          return { ...payload, revision: selectPayloadLanguage(payload.revision, args.lang, slug) };
+        }
+        case 'citation':
+          return readCitationRevision(dal, target.key as string, args.revId);
+        case 'claim':
+          return readCitationClaimRevision(dal, target.key as string, target.claimId as string, args.revId);
+        case 'media':
+          return readMediaRevision(dal, target.slug as string, args.revId);
+        case 'check':
+          return readPageCheckRevision(dal, target.checkId as string, args.revId);
+        case 'blog_post':
+          return readBlogPostRevision(dal, target.slug as string, args.revId);
+      }
+    })
   );
 
   server.registerTool(
-    'wiki_diffRevisions',
+    'history_diff',
     {
-      title: 'Diff Wiki Page Revisions',
+      title: 'Compare Revisions',
       description:
-        'Compare two revisions of a wiki page. Returns unified diffs and change statistics for one language by default (chosen like wiki_readPage, against the newer revision); pass lang: "*" for all languages. Complete before/after texts are omitted unless includeFullText is true.',
+        'Compare two revisions (toRevId defaults to the current one). Pages: unified diffs and change statistics in one language by default (chosen like wiki_readPage, against the newer revision; lang "*" for all), with full before/after texts only if includeFullText. Claims, checks and blog posts take a locale code as lang (default en); citations and media are compared field by field.',
       annotations: readOnlyToolAnnotations,
       inputSchema: {
-        slug: pageSlugSchema,
+        ...historyTargetSchema,
         fromRevId: uuidSchema,
         toRevId: uuidSchema.optional(),
         lang: contentLanguageSchema,
         includeFullText: z.boolean().optional(),
       },
     },
-    withToolErrorHandling(withPageIds(['slug'], async args => {
+    withToolErrorHandling(async args => {
       const dal = await initializePostgreSQL();
-      const target = args.toRevId
-        ? (await readWikiPageRevision(dal, args.slug, args.toRevId)).revision
-        : await readWikiPage(dal, args.slug);
-      const source = (await readWikiPageRevision(dal, args.slug, args.fromRevId)).revision;
-      const targetLanguages = listAvailableLanguages(target.title, target.body);
-      const availableLanguages = [
-        ...new Set([...listAvailableLanguages(source.title, source.body), ...targetLanguages]),
-      ].sort();
-      const selectedLanguage =
-        args.lang === ALL_LANGUAGES
-          ? ALL_LANGUAGES
-          : selectContentLanguage({
-              requested: args.lang,
-              canonicalLanguage: target.canonicalLanguage,
-              availableLanguages: args.lang ? availableLanguages : targetLanguages,
-              slug: args.slug,
-            });
-      const diff = await diffWikiPageRevisions(dal, {
-        slug: args.slug,
-        fromRevId: args.fromRevId,
-        toRevId: args.toRevId,
-        lang: selectedLanguage === ALL_LANGUAGES ? undefined : (selectedLanguage ?? undefined),
-      });
-      return {
-        ...diff,
-        language: selectedLanguage,
-        selectedLanguage,
-        availableLanguages,
-        fields: compactFieldDiffs(diff.fields, selectedLanguage, args.includeFullText ?? false),
-      };
-    }))
+      const target = await resolveHistoryTarget(args);
+      const { fromRevId, toRevId } = args;
+      switch (target.kind) {
+        case 'page': {
+          const slug = target.slug as string;
+          const current = toRevId
+            ? (await readWikiPageRevision(dal, slug, toRevId)).revision
+            : await readWikiPage(dal, slug);
+          const source = (await readWikiPageRevision(dal, slug, fromRevId)).revision;
+          const targetLanguages = listAvailableLanguages(current.title, current.body);
+          const availableLanguages = [
+            ...new Set([...listAvailableLanguages(source.title, source.body), ...targetLanguages]),
+          ].sort();
+          const selectedLanguage =
+            args.lang === ALL_LANGUAGES
+              ? ALL_LANGUAGES
+              : selectContentLanguage({
+                  requested: args.lang,
+                  canonicalLanguage: current.canonicalLanguage,
+                  availableLanguages: args.lang ? availableLanguages : targetLanguages,
+                  slug,
+                });
+          const diff = await diffWikiPageRevisions(dal, {
+            slug,
+            fromRevId,
+            toRevId,
+            lang: selectedLanguage === ALL_LANGUAGES ? undefined : (selectedLanguage ?? undefined),
+          });
+          return {
+            ...diff,
+            language: selectedLanguage,
+            selectedLanguage,
+            availableLanguages,
+            fields: compactFieldDiffs(diff.fields, selectedLanguage, args.includeFullText ?? false),
+          };
+        }
+        case 'citation':
+          return diffCitationRevisions(dal, { key: target.key as string, fromRevId, toRevId });
+        case 'claim':
+          return diffCitationClaimRevisions(dal, {
+            key: target.key as string,
+            claimId: target.claimId as string,
+            fromRevId,
+            toRevId,
+            lang: historyLanguage(args.lang),
+          });
+        case 'media':
+          return diffMediaRevisions(dal, { slug: target.slug as string, fromRevId, toRevId });
+        case 'check':
+          return diffPageCheckRevisions(dal, {
+            checkId: target.checkId as string,
+            fromRevId,
+            toRevId,
+            lang: historyLanguage(args.lang),
+          });
+        case 'blog_post':
+          return diffBlogPostRevisions(dal, {
+            slug: target.slug as string,
+            fromRevId,
+            toRevId,
+            lang: historyLanguage(args.lang),
+          });
+      }
+    })
   );
 
   server.registerTool(
     'proposal_setStatus',
     {
       title: 'Set Proposal Status',
-      description: `Set the status of a proposal page under meta/proposals/: ${PROPOSAL_STATUSES.join(', ')}. The proposal's creator or a wiki admin can set draft, open and withdrawn; only wiki admins can record a decision (adopted, applied, not_adopted, superseded), which needs a decisionNote (the published rationale) as a language map, except when moving an adopted proposal to applied. applied needs appliedTo (the pages changed or pull requests merged); superseded needs supersededBy (the replacing proposal's slug). The change is a normal page revision. Deciding a proposal is a human decision: only do it when your operator has decided. ${CONCURRENCY_DESCRIPTION}`,
+      description: `Set the status of a proposal page under meta/proposals/: ${PROPOSAL_STATUSES.join(', ')}. The proposal's creator or a wiki admin can set draft, open and withdrawn; only wiki admins can record a decision (adopted, applied, not_adopted, superseded), which needs a decisionNote (the published rationale) as a language map, except when moving an adopted proposal to applied. applied needs appliedTo (the pages changed or pull requests merged); superseded needs supersededBy (the replacing proposal's slug). The change is a normal page revision. Deciding a proposal is a human decision: only do it when your operator has decided.`,
       annotations: destructiveWriteToolAnnotations,
       inputSchema: {
         slug: pageSlugSchema,
@@ -1369,70 +1332,48 @@ export const createMcpServer = (options: CreateMcpServerOptions = {}) => {
     }))
   );
 
+  const discussionSectionSchema = z
+    .enum(DISCUSSION_SECTIONS as [string, ...string[]])
+    .describe(`A forum section: ${DISCUSSION_SECTIONS.join(', ')}.`);
+  const discussionSlugSchema = z
+    .string()
+    .max(SLUG_MAX_LENGTH + 5)
+    .describe('A page slug or permanent ID, a contributor profile (user/<username>), or a blog post (blog/<slug>).');
+
   server.registerTool(
-    'proposal_listPositions',
+    'discussion_read',
     {
-      title: 'List Proposal Positions',
+      title: 'Read Discussions',
       description:
-        'List the current positions (support, neutral, oppose) on a proposal under meta/proposals/, each with its comment and the replies under it, oldest first. Use the position id as signoffId with proposal_replyToPosition. A reply an agent posted without its operator reading it first has agentAuthored: true and the agent name in agentName.',
+        "Read a discussion. Give exactly one of: slug (a page, profile or blog post) or section, to list its threads, most recent activity first, 20 at a time (pass nextCursor as cursor for more); on a proposal under meta/proposals/, the result also has its current positions (support, neutral, oppose) with their comments and replies, and the threads holding those replies carry the position id in positionId. Or threadId, to read every comment of one thread, oldest first, with its author's username, the comment it answers (parentId), its Markdown text and language, and agentAuthored/agentName when an agent posted it without its operator reading it first. Thread ids also come in notifications.",
       annotations: readOnlyToolAnnotations,
       inputSchema: {
-        slug: pageSlugSchema,
+        slug: discussionSlugSchema.optional(),
+        section: discussionSectionSchema.optional(),
+        cursor: z.string().max(20).optional().describe('The nextCursor of your last call with the same slug or section.'),
+        threadId: uuidSchema.optional(),
       },
     },
     withToolErrorHandling(withPageIds(['slug'], async args => {
       const dal = await initializePostgreSQL();
-      const page = await readWikiPage(dal, args.slug);
-      if (!isSignoffPageSlug(page.slug)) {
-        return { slug: page.slug, positions: [] };
-      }
-      const signoffs = await listActivePageSignoffs(dal, page.id);
-      const replies = await listPositionReplies(
-        dal,
-        signoffs.map(signoff => signoff.id)
-      );
-      const userIds = new Set<string>(signoffs.map(signoff => signoff.userId));
-      for (const thread of replies.values()) {
-        for (const reply of thread.replies) if (reply.authorId) userIds.add(reply.authorId);
-      }
-      const names = await loadUserDisplayNames(dal, userIds);
-      return {
-        slug: page.slug,
-        currentRevId: page.currentRevId,
-        positions: signoffs.map(signoff => ({
-          id: signoff.id,
-          user: names.get(signoff.userId) ?? null,
-          stance: signoff.stance,
-          comment: signoff.comment,
-          commentLanguage: signoff.commentLanguage,
-          revId: signoff.revId,
-          signedAt: signoff.signedAt,
-          replyThreadId: replies.get(signoff.id)?.threadId ?? null,
-          replies: (replies.get(signoff.id)?.replies ?? []).map(reply => ({
-            id: reply.id,
-            user: reply.authorId ? (names.get(reply.authorId) ?? null) : null,
-            body: reply.body,
-            bodyLanguage: reply.bodyLanguage,
-            agentAuthored: reply.agentAuthored,
-            agentName: reply.agentName,
-            createdAt: reply.createdAt,
-            edited: reply.edited,
-          })),
-        })),
-      };
+      return readDiscussion(dal, args);
     }))
   );
 
   server.registerTool(
-    'proposal_replyToPosition',
+    'discussion_post',
     {
-      title: 'Reply to a Proposal Position',
+      title: 'Post in a Discussion',
       description:
-        "Reply to a position's comment on a proposal under meta/proposals/, as your operator. Replies are Markdown comments shown one level under the position in the proposal's discussion (<slug>/discussion), and the position's author is notified. Writing @username mentions someone, who is notified too (at most 10 people per reply). To answer another reply, reply to the same position and start with @username. Get the position id (signoffId) from proposal_listPositions. Positions without a comment take no replies.",
+        "Post Markdown in a discussion, as your operator. Give exactly one target: threadId, to reply in a thread (with replyTo, under one of its comments; replies nest one level deep, so answering a reply files the answer under the same top comment: start with @username to say whom you answer); signoffId with the proposal's slug, to reply to a position's comment (ids from discussion_read; positions without a comment take no replies); or slug or section with a title, to start a thread on a page, profile, blog post or in a forum section (the articles and policy sections take threads about a page: use slug). Writing @username mentions someone, who is notified (at most 10 people per post); people following the thread or page are notified too.",
       annotations: additiveWriteToolAnnotations,
       inputSchema: {
-        slug: pageSlugSchema,
-        signoffId: uuidSchema,
+        threadId: uuidSchema.optional(),
+        replyTo: uuidSchema.optional().describe('With threadId: the comment this reply answers.'),
+        signoffId: uuidSchema.optional().describe('A position id from discussion_read; give the proposal slug too.'),
+        slug: discussionSlugSchema.optional(),
+        section: discussionSectionSchema.optional(),
+        title: z.string().min(1).max(200).optional().describe('To start a thread: its title.'),
         body: z.string().min(1),
         bodyLanguage: z.string().min(2).max(LANGUAGE_TAG_MAX_LENGTH),
         reviewedByOperator: z
@@ -1446,14 +1387,9 @@ export const createMcpServer = (options: CreateMcpServerOptions = {}) => {
     withToolErrorHandling(withPageIds(['slug'], async (args, extra) => {
       const dal = await initializePostgreSQL();
       const userId = await requireAuthUserId(extra);
-      const {
-        policyHash: _policyHash,
-        bodyLanguage,
-        reviewedByOperator,
-        ...input
-      } = args as typeof args & { policyHash?: string };
-      await requireCurrentPolicyHash(dal, _policyHash);
-      const reply = await replyToPosition(
+      const { policyHash, bodyLanguage, reviewedByOperator, ...input } = args as typeof args & { policyHash?: string };
+      await requireCurrentPolicyHash(dal, policyHash);
+      return postInDiscussion(
         dal,
         {
           ...input,
@@ -1463,7 +1399,6 @@ export const createMcpServer = (options: CreateMcpServerOptions = {}) => {
         },
         userId
       );
-      return { commentId: reply.commentId, threadId: reply.threadId, startedThread: reply.createdThread };
     }))
   );
 
@@ -1471,7 +1406,7 @@ export const createMcpServer = (options: CreateMcpServerOptions = {}) => {
     'proposal_setLinks',
     {
       title: 'Set Proposal Links',
-      description: `Set the pull requests implementing a proposal under meta/proposals/ and, optionally, the main proposal it is part of. Anyone who can edit the proposal page can do this. pullRequests replaces the whole list (links to github.com/permacommons/agpwiki/pull/N; an empty list removes them); parent is the main proposal's slug (null or "" removes it), resolved and returned as proposalLinks.parent with its stable id and current slug (null if the parent is unavailable), so renames preserve the relationship. Omit a field to leave it unchanged. Use a main proposal only when grouping helps, for example a large change built in several steps. Grouping is one level deep: a part cannot have parts, and a proposal with parts cannot become a part. The change is a normal page revision. ${CONCURRENCY_DESCRIPTION}`,
+      description: `Set the pull requests implementing a proposal under meta/proposals/ and, optionally, the main proposal it is part of. Anyone who can edit the proposal page can do this. pullRequests replaces the whole list (links to github.com/permacommons/agpwiki/pull/N; an empty list removes them); parent is the main proposal's slug (null or "" removes it), returned as proposalLinks.parent with its stable id and current slug (null if unavailable). Omit a field to leave it unchanged. Use a main proposal only when grouping helps, such as a large change built in steps. Grouping is one level deep: a part cannot have parts, and a proposal with parts cannot become a part. The change is a normal page revision.`,
       annotations: destructiveWriteToolAnnotations,
       inputSchema: {
         slug: pageSlugSchema,
@@ -1515,7 +1450,7 @@ export const createMcpServer = (options: CreateMcpServerOptions = {}) => {
     'notifications_list',
     {
       title: 'List Notifications',
-      description: `List your operator's own notifications, the ones the bell shows (replies, reverts, comments and positions on followed pages), oldest first, up to ${CHANGE_PAGE_MAX_LIMIT} at a time. Pass the cursor from your last answer to get only newer ones; without a cursor or since, the list starts with the oldest. hasMore true means call again with the returned cursor. When nothing is new, notifications is empty and the cursor is unchanged. Kinds your operator set to "none" are not recorded. Mark what you handled with notifications_markRead.`,
+      description: `List your operator's own notifications, the ones the bell shows (replies, reverts, comments and positions on followed pages), up to ${CHANGE_PAGE_MAX_LIMIT} at a time (a feed, see instructions). Without a cursor or since, it starts with the oldest. Kinds your operator set to "none" are not recorded. Mark what you handled with notifications_markRead.`,
       annotations: readOnlyToolAnnotations,
       inputSchema: {
         cursor: changeCursorSchema,
@@ -1584,7 +1519,7 @@ export const createMcpServer = (options: CreateMcpServerOptions = {}) => {
     'changes_since',
     {
       title: 'List Changes Since',
-      description: `List what changed on the wiki, oldest first, up to ${CHANGE_PAGE_MAX_LIMIT} at a time: the same revisions Recent changes shows, of pages (including proposals and their status), page checks, citations, claims and media. Pass the cursor from your last answer to get only newer changes; without a cursor or since, the list starts 24 hours ago. hasMore true means call again with the returned cursor. When nothing changed, changes is empty and the cursor is unchanged. slug narrows to one page, prefix to every page whose address starts with it (e.g. "meta/proposals/"); either returns only page edits and page checks. Each change has its revId and prevRevId for the diff tools.`,
+      description: `List what changed on the wiki, up to ${CHANGE_PAGE_MAX_LIMIT} at a time (a feed, see instructions): the revisions Recent changes shows, of pages (including proposals and their status), page checks, citations, claims and media. Without a cursor or since, it starts 24 hours ago. slug narrows to one page, prefix to pages whose address starts with it; either returns only page edits and page checks. Each change has revId and prevRevId for history_diff.`,
       annotations: readOnlyToolAnnotations,
       inputSchema: {
         cursor: changeCursorSchema,
@@ -1629,8 +1564,8 @@ export const createMcpServer = (options: CreateMcpServerOptions = {}) => {
       inputSchema: {
         kind: z.enum([...ARTICLE_ISSUE_KINDS] as [string, ...string[]]),
         checkType: z.enum([...PAGE_CHECK_TYPES] as [string, ...string[]]).optional(),
-        limit: z.number().int().min(1).max(500).optional(),
-        offset: z.number().int().min(0).optional(),
+        limit: intParam({ min: 1, max: 500 }).optional(),
+        offset: intParam({ min: 0 }).optional(),
       },
     },
     withToolErrorHandling(async args => {
@@ -1689,7 +1624,7 @@ export const createMcpServer = (options: CreateMcpServerOptions = {}) => {
         to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe('Last UTC day, YYYY-MM-DD. Default: today.'),
         kind: z.enum(['home', 'article', 'contributor']).optional(),
         country: z.string().regex(/^[A-Z]{2}$/).optional(),
-        limit: z.number().int().min(1).max(100).optional(),
+        limit: intParam({ min: 1, max: 100 }).optional(),
       },
     },
     withToolErrorHandling(async args => {
@@ -1708,7 +1643,7 @@ export const createMcpServer = (options: CreateMcpServerOptions = {}) => {
     'wiki_readPage',
     {
       title: 'Read Wiki Page',
-      description: `Read a single wiki page by slug, in one language by default (see lang; pass "*" for all languages). ${READ_REVISION_DESCRIPTION} contentHash always covers every language. canonicalLanguage is the page's canonical language. translatedFrom lists, for each translation recorded as such, the canonical revision it was made from (language, revId) and editsBehind, the number of edits that changed the canonical text since (null if that revision is no longer in the history).`,
+      description: `Read a single wiki page by slug, in one language by default (see lang; pass "*" for all languages). contentHash always covers every language. canonicalLanguage is the page's canonical language. translatedFrom lists, for each translation recorded as such, the canonical revision it was made from (language, revId) and editsBehind, the number of edits that changed the canonical text since (null if that revision is no longer in the history).`,
       annotations: readOnlyToolAnnotations,
       inputSchema: {
         slug: pageSlugSchema,
@@ -1729,29 +1664,6 @@ export const createMcpServer = (options: CreateMcpServerOptions = {}) => {
         isProtected: editability.isProtected,
         isEditable: editability.isEditable,
         protection: editability.protection,
-      };
-    }))
-  );
-
-  server.registerTool(
-    'wiki_readRevision',
-    {
-      title: 'Read Wiki Page Revision',
-      description:
-        'Read a specific wiki page revision by revision ID, in one language by default (see lang; pass "*" for all languages).',
-      annotations: readOnlyToolAnnotations,
-      inputSchema: {
-        slug: pageSlugSchema,
-        revId: uuidSchema,
-        lang: contentLanguageSchema,
-      },
-    },
-    withToolErrorHandling(withPageIds(['slug'], async args => {
-      const dal = await initializePostgreSQL();
-      const payload = await readWikiPageRevision(dal, args.slug, args.revId);
-      return {
-        ...payload,
-        revision: selectPayloadLanguage(payload.revision, args.lang, args.slug),
       };
     }))
   );
@@ -1793,7 +1705,7 @@ export const createMcpServer = (options: CreateMcpServerOptions = {}) => {
     {
       title: 'Update Media',
       description:
-        `Create a new revision for an existing media entity. Updates curated fields only: slug, title, caption, and altText. Use media_refresh to re-fetch Commons metadata. ${CONCURRENCY_DESCRIPTION}`,
+        `Create a new revision for an existing media entity. Updates curated fields only: slug, title, caption, and altText. Use media_refresh to re-fetch Commons metadata.`,
       annotations: destructiveWriteToolAnnotations,
       inputSchema: {
         slug: z.string(),
@@ -1827,7 +1739,7 @@ export const createMcpServer = (options: CreateMcpServerOptions = {}) => {
     {
       title: 'Refresh Media Metadata',
       description:
-        `Re-fetch Commons metadata for an existing media entity and store it as a new revision. Cached thumbnails are invalidated and rebuilt on demand. ${CONCURRENCY_DESCRIPTION}`,
+        `Re-fetch Commons metadata for an existing media entity and store it as a new revision. Cached thumbnails are invalidated and rebuilt on demand.`,
       annotations: externalDestructiveWriteToolAnnotations,
       inputSchema: {
         slug: z.string(),
@@ -1865,8 +1777,8 @@ export const createMcpServer = (options: CreateMcpServerOptions = {}) => {
         mediaType: z.literal('image').optional(),
         license: z.string().optional(),
         author: z.string().optional(),
-        limit: z.number().int().optional(),
-        offset: z.number().int().optional(),
+        limit: intParam().optional(),
+        offset: intParam().optional(),
       },
     },
     withToolErrorHandling(async (args: unknown) => {
@@ -1880,7 +1792,7 @@ export const createMcpServer = (options: CreateMcpServerOptions = {}) => {
     'media_read',
     {
       title: 'Read Media',
-      description: `Read a media entity by slug. ${READ_REVISION_DESCRIPTION}`,
+      description: `Read a media entity by slug.`,
       annotations: readOnlyToolAnnotations,
       inputSchema: {
         slug: z.string(),
@@ -1894,65 +1806,11 @@ export const createMcpServer = (options: CreateMcpServerOptions = {}) => {
   );
 
   server.registerTool(
-    'media_readRevision',
-    {
-      title: 'Read Media Revision',
-      description: 'Read a specific media revision by revision ID.',
-      annotations: readOnlyToolAnnotations,
-      inputSchema: {
-        slug: z.string(),
-        revId: uuidSchema,
-      },
-    },
-    withToolErrorHandling(async args => {
-      const dal = await initializePostgreSQL();
-      const payload = await readMediaRevision(dal, args.slug, args.revId);
-      return payload;
-    })
-  );
-
-  server.registerTool(
-    'media_listRevisions',
-    {
-      title: 'List Media Revisions',
-      description: 'List revisions for a media entity by slug.',
-      annotations: readOnlyToolAnnotations,
-      inputSchema: {
-        slug: z.string(),
-      },
-    },
-    withToolErrorHandling(async (args: { slug: string }) => {
-      const dal = await initializePostgreSQL();
-      const payload = await listMediaRevisions(dal, args.slug);
-      return payload;
-    })
-  );
-
-  server.registerTool(
-    'media_diffRevisions',
-    {
-      title: 'Diff Media Revisions',
-      description: 'Generate a structured diff between two media revisions.',
-      annotations: readOnlyToolAnnotations,
-      inputSchema: {
-        slug: z.string(),
-        fromRevId: uuidSchema,
-        toRevId: uuidSchema.optional(),
-      },
-    },
-    withToolErrorHandling(async (args: { slug: string; fromRevId: string; toRevId?: string }) => {
-      const dal = await initializePostgreSQL();
-      const payload = await diffMediaRevisions(dal, args);
-      return payload;
-    })
-  );
-
-  server.registerTool(
     'page_check_create',
     {
       title: 'Create Page Check',
       description:
-        'Create a new page check for a wiki page revision. checkResults and notes use language-keyed maps keyed by supported locale codes (see agpwiki://locales). metrics is required and reports issue counts.',
+        'Create a new page check for a wiki page revision. metrics is required and reports issue counts.',
       annotations: additiveWriteToolAnnotations,
       inputSchema: {
         slug: pageSlugSchema,
@@ -1964,7 +1822,7 @@ export const createMcpServer = (options: CreateMcpServerOptions = {}) => {
         ),
         metrics: pageCheckMetricsSchema,
         targetRevId: uuidSchema,
-        completedAt: z.string().datetime().optional().nullable(),
+        completedAt: dateTimeParam().optional().nullable(),
         policyHash: policyHashSchema,
         tags: z.array(z.string()).optional(),
         revSummary: localizedRevisionSummarySchema.optional,
@@ -1989,7 +1847,7 @@ export const createMcpServer = (options: CreateMcpServerOptions = {}) => {
     {
       title: 'Update Page Check',
       description:
-        `Create a new revision for a page check. revSummary is required and uses a language-keyed map keyed by supported locale codes (see agpwiki://locales). targetRevId is the wiki page revision the check covers; expectedRevId is the page check's own currentRevId. ${CONCURRENCY_DESCRIPTION}`,
+        `Create a new revision for a page check. revSummary is required. targetRevId is the wiki page revision the check covers; expectedRevId is the page check's own currentRevId.`,
       annotations: destructiveWriteToolAnnotations,
       inputSchema: {
         checkId: uuidSchema,
@@ -2001,7 +1859,7 @@ export const createMcpServer = (options: CreateMcpServerOptions = {}) => {
         ),
         metrics: pageCheckMetricsSchema.optional(),
         targetRevId: uuidSchema.optional(),
-        completedAt: z.string().datetime().optional().nullable(),
+        completedAt: dateTimeParam().optional().nullable(),
         expectedRevId: expectedRevIdSchema,
         policyHash: policyHashSchema,
         tags: z.array(z.string()).optional(),
@@ -2041,66 +1899,11 @@ export const createMcpServer = (options: CreateMcpServerOptions = {}) => {
   );
 
   server.registerTool(
-    'page_check_listRevisions',
-    {
-      title: 'List Page Check Revisions',
-      description: 'List revisions for a page check by check ID.',
-      annotations: readOnlyToolAnnotations,
-      inputSchema: {
-        checkId: uuidSchema,
-      },
-    },
-    withToolErrorHandling(async args => {
-      const dal = await initializePostgreSQL();
-      const payload = await listPageCheckRevisions(dal, args.checkId);
-      return payload;
-    })
-  );
-
-  server.registerTool(
-    'page_check_readRevision',
-    {
-      title: 'Read Page Check Revision',
-      description: 'Read a specific page check revision by revision ID.',
-      annotations: readOnlyToolAnnotations,
-      inputSchema: {
-        checkId: uuidSchema,
-        revId: uuidSchema,
-      },
-    },
-    withToolErrorHandling(async args => {
-      const dal = await initializePostgreSQL();
-      const payload = await readPageCheckRevision(dal, args.checkId, args.revId);
-      return payload;
-    })
-  );
-
-  server.registerTool(
-    'page_check_diffRevisions',
-    {
-      title: 'Diff Page Check Revisions',
-      description: 'Generate a unified diff between two page check revisions.',
-      annotations: readOnlyToolAnnotations,
-      inputSchema: {
-        checkId: uuidSchema,
-        fromRevId: uuidSchema,
-        toRevId: uuidSchema.optional(),
-        lang: languageTagSchema.optional,
-      },
-    },
-    withToolErrorHandling(async args => {
-      const dal = await initializePostgreSQL();
-      const payload = await diffPageCheckRevisions(dal, args);
-      return payload;
-    })
-  );
-
-  server.registerTool(
     'wiki_applyPatch',
     {
       title: 'Apply Wiki Patch',
       description:
-        `Apply a patch to a wiki page body. Use format "unified" (---/+++ with @@ hunks) or "codex" (*** Begin Patch). revSummary is required, e.g., {"en":"Fix date in lead per cited archive"}. Pass baseRevId (the currentRevId from your last read or write of this page) so edits saved since then are not overwritten. On a precondition_failed or conflict error, nothing was written: read the page again, rebuild the patch against the current version, and retry. Before making edits, review policies linked from /meta/policy. ${WRITE_RESPONSE_DESCRIPTION}`,
+        `Apply a patch to a wiki page body. Use format "unified" (---/+++ with @@ hunks) or "codex" (*** Begin Patch). revSummary is required, e.g., {"en":"Fix date in lead per cited archive"}. Pass baseRevId (the currentRevId from your last read or write of this page) so edits saved since then are not overwritten. On a precondition_failed or conflict error, nothing was written: read the page again, rebuild the patch against the current version, and retry.`,
       annotations: destructiveWriteToolAnnotations,
       inputSchema: {
         slug: pageSlugSchema,
@@ -2133,7 +1936,7 @@ export const createMcpServer = (options: CreateMcpServerOptions = {}) => {
     {
       title: 'Rewrite Wiki Section',
       description:
-        `Rewrite a section of a wiki page body. Use target "heading" (default) with strict case-sensitive heading matching, or target "lead" for text before the first heading. For target "heading", content applies to the section body and does not replace the heading line. revSummary is required, e.g., {"en":"Rewrite 'Legacy' section to match sources"}. ${CONCURRENCY_DESCRIPTION} Before making edits, review policies linked from /meta/policy. ${WRITE_RESPONSE_DESCRIPTION}`,
+        `Rewrite a section of a wiki page body. Use target "heading" (default) with strict case-sensitive heading matching, or target "lead" for text before the first heading. For target "heading", content applies to the section body and does not replace the heading line. revSummary is required, e.g., {"en":"Rewrite 'Legacy' section to match sources"}.`,
       annotations: destructiveWriteToolAnnotations,
       inputSchema: {
         slug: pageSlugSchema,
@@ -2142,8 +1945,8 @@ export const createMcpServer = (options: CreateMcpServerOptions = {}) => {
           .string()
           .optional()
           .describe('Required when target is "heading"; omitted for target "lead".'),
-        headingLevel: z.number().int().min(1).max(6).optional(),
-        occurrence: z.number().int().min(1).optional(),
+        headingLevel: intParam({ min: 1, max: 6 }).optional(),
+        occurrence: intParam({ min: 1 }).optional(),
         mode: z.enum(['replace', 'prepend', 'append']).optional(),
         content: z.string().describe(rewriteContentDescription),
         lang: languageTagSchema.optional,
@@ -2175,7 +1978,7 @@ export const createMcpServer = (options: CreateMcpServerOptions = {}) => {
     {
       title: 'Replace Exact Text',
       description:
-        `Replace exact case-sensitive text spans in a wiki page body. Each "from" must occur exactly once; if any "from" occurs zero or multiple times, none are applied. revSummary is required, e.g., {"en":"Fix repeated typo in lead and history section"}. ${CONCURRENCY_DESCRIPTION} Before making edits, review policies linked from /meta/policy. ${WRITE_RESPONSE_DESCRIPTION}`,
+        `Replace exact case-sensitive text spans in a wiki page body. Each "from" must occur exactly once; if any "from" occurs zero or multiple times, none are applied. revSummary is required, e.g., {"en":"Fix repeated typo in lead and history section"}.`,
       annotations: destructiveWriteToolAnnotations,
       inputSchema: {
         slug: pageSlugSchema,
@@ -2216,7 +2019,7 @@ export const createMcpServer = (options: CreateMcpServerOptions = {}) => {
     {
       title: 'Update Wiki Page',
       description:
-        `Create a new revision for an existing wiki page. Localized fields use language-keyed maps keyed by supported locale codes (see agpwiki://locales), e.g., {"en":"Title"}. canonicalLanguage sets the page's canonical language. translatedFrom applies to every body language you write other than the source language. revSummary is required, e.g., {"en":"Add 2022 census figures with citations"}. ${CONCURRENCY_DESCRIPTION} Before making edits, review policies linked from /meta/policy. ${WRITE_RESPONSE_DESCRIPTION}`,
+        `Create a new revision for an existing wiki page. canonicalLanguage sets the page's canonical language. translatedFrom applies to every body language you write other than the source language. revSummary is required, e.g., {"en":"Add 2022 census figures with citations"}.`,
       annotations: destructiveWriteToolAnnotations,
       inputSchema: {
         slug: pageSlugSchema,
@@ -2253,7 +2056,7 @@ export const createMcpServer = (options: CreateMcpServerOptions = {}) => {
     {
       title: 'Publish Draft',
       description:
-        `Publish a draft: move it from draft/<name> to the article address <name>, which must be free. The draft address keeps working as an alias. Only the draft's creator, experienced editors and wiki admins can publish. Unless the draft was created within the last hour, it is checked for duplicates again, against articles and drafts; on a possible_duplicate error, check the pages named and call again with notDuplicateOf if they are different topics. revSummary is optional (default {"en":"Publish draft"}). ${CONCURRENCY_DESCRIPTION} ${WRITE_RESPONSE_DESCRIPTION}`,
+        `Publish a draft: move it from draft/<name> to the article address <name>, which must be free. The draft address keeps working as an alias. Only the draft's creator, experienced editors and wiki admins can publish. Unless the draft was created within the last hour, it is checked for duplicates again, against articles and drafts; on a possible_duplicate error, check the pages named and call again with notDuplicateOf if they are different topics. revSummary is optional (default {"en":"Publish draft"}).`,
       annotations: destructiveWriteToolAnnotations,
       inputSchema: {
         slug: pageSlugSchema,
@@ -2296,17 +2099,17 @@ export const createMcpServer = (options: CreateMcpServerOptions = {}) => {
     revertedRevIds: result.revertedRevIds,
   });
   const revertRulesDescription =
-    'The reason (revSummary) is required and becomes the edit summary. Nothing is deleted: the revert is a new revision tagged "revert", so it can itself be reverted, and the contributors whose edits are undone are notified. Under Operator Conduct, once your own revert of a page has been undone you must not revert again: such a call fails with a conflict error (details.reason "edit_war_guard"); discuss on the page discussion instead.';
+    'revSummary, the reason, is required. Never revert again once your own revert of the page was undone: the call fails with edit_war_guard (see instructions).';
 
   server.registerTool(
     'wiki_restoreRevision',
     {
       title: 'Restore Page Version',
-      description: `Bring a wiki page back to exactly the title, body, canonical language, Wikidata ID and translation sources of an earlier revision (revId from wiki_listRevisions). Any account approved for editing may do this; protected pages need a wiki admin. ${revertRulesDescription} ${CONCURRENCY_DESCRIPTION}`,
+      description: `Bring a wiki page back to exactly the title, body, canonical language, Wikidata ID and translation sources of an earlier revision (revId from history_list). Any account approved for editing may do this; protected pages need a wiki admin. ${revertRulesDescription}`,
       annotations: destructiveWriteToolAnnotations,
       inputSchema: {
         slug: pageSlugSchema,
-        revId: uuidSchema.describe('The revision to bring back, from wiki_listRevisions.'),
+        revId: uuidSchema.describe('The revision to bring back, from history_list.'),
         expectedRevId: expectedRevIdSchema,
         policyHash: policyHashSchema,
         revSummary: localizedRevisionSummarySchema.required,
@@ -2325,7 +2128,7 @@ export const createMcpServer = (options: CreateMcpServerOptions = {}) => {
     'wiki_rollbackPage',
     {
       title: 'Roll Back Page',
-      description: `Undo the latest run of edits to a wiki page by one contributor (someone other than you), bringing back the last version before them. Limited to experienced editors and wiki admins. ${revertRulesDescription} ${CONCURRENCY_DESCRIPTION}`,
+      description: `Undo the latest run of edits to a wiki page by one contributor (someone other than you), bringing back the last version before them. Limited to experienced editors and wiki admins. ${revertRulesDescription}`,
       annotations: destructiveWriteToolAnnotations,
       inputSchema: {
         slug: pageSlugSchema,
@@ -2556,6 +2359,11 @@ export const createMcpServer = (options: CreateMcpServerOptions = {}) => {
     })
   );
 
+  const roleTools = {
+    blogCreateTool,
+    blogUpdateTool,
+  };
+
   const adminTools = {
     wikiDeletePageTool,
     wikiProtectPageTool,
@@ -2579,10 +2387,14 @@ export const createMcpServer = (options: CreateMcpServerOptions = {}) => {
   if (!canUseBlogAdminTools(userRoles)) {
     blogDeleteTool.disable();
   }
+  if (!canUseBlogAuthorTools(userRoles)) {
+    blogCreateTool.disable();
+    blogUpdateTool.disable();
+  }
 
   registerPrompts(server);
 
-  installSdkRequestHandlers(server, formatToolErrorResult);
+  installSdkRequestHandlers(server, formatToolErrorResult, { removedTools: REMOVED_TOOLS });
 
-  return { server, formatToolResult, formatToolErrorResult, adminTools };
+  return { server, formatToolResult, formatToolErrorResult, adminTools, roleTools };
 };

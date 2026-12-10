@@ -209,7 +209,7 @@ test('MCP page tools accept a page ID in place of its slug', async () => {
   assert.equal(readPayload.id, page.id);
   assert.equal(readPayload.slug, `${prefix}-new`);
 
-  const revisions = await tools.wiki_listRevisions.handler({ slug: page.id });
+  const revisions = await tools.history_list.handler({ kind: 'page', slug: page.id });
   assert.equal((revisions.structuredContent as { pageId: string }).pageId, page.id);
 
   const missing = await tools.wiki_readPage.handler({ slug: randomUUID() });
