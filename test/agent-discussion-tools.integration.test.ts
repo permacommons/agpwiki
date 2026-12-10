@@ -4,14 +4,18 @@ import { randomBytes } from 'node:crypto';
 import test from 'node:test';
 import './_setup-i18n.js';
 
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { CallToolResultSchema } from '@modelcontextprotocol/sdk/types.js';
 import { initializePostgreSQL } from '../src/db.js';
 import { createMcpServer } from '../src/mcp/core.js';
 import NotificationJob from '../src/models/notification-job.js';
+import { createBlogPost } from '../src/services/blog-post-service.js';
 import { FORUM_REPLY_CREATED_NOTIFICATION } from '../src/services/forum-notification-service.js';
 import { createForumThread, readForumComment } from '../src/services/forum-service.js';
 import { MENTION_NOTIFICATION } from '../src/services/mention-service.js';
+import { BLOG_AUTHOR_ROLE, grantRoleUpsert } from '../src/services/roles.js';
 import { signOffPage } from '../src/services/page-signoff-service.js';
-import { replyToPosition } from '../src/services/position-reply-service.js';
 import { createWikiPage } from '../src/services/wiki-page-service.js';
 import { insertTestUser } from './_test-users.js';
 
@@ -50,8 +54,8 @@ const mcp = () => {
   return { server, call };
 };
 
-const errorCode = (result: ToolResult) =>
-  (result.structuredContent as { error?: { code?: string } }).error?.code;
+const errorOf = (result: ToolResult) =>
+  (result.structuredContent as { error?: { code?: string; fieldErrors?: Array<{ field: string }> } }).error;
 
 const createPage = async (slug: string, userId: string) =>
   createWikiPage(
@@ -63,11 +67,12 @@ const createPage = async (slug: string, userId: string) =>
 interface ListResult {
   slug?: string;
   section?: string;
-  threads: Array<{ id: string; title: string; pageSlug: string | null; positionId: string | null; commentCount: number }>;
+  positions?: Array<{ id: string; user: string | null; comment: string | null; replyThreadId: string | null }>;
+  threads: Array<{ id: string; title: string; pageSlug: string | null; positionId: string | null; section: string }>;
   nextCursor: string | null;
 }
 
-interface ReadResult {
+interface ThreadResult {
   thread: { id: string; title: string; pageSlug: string | null };
   comments: Array<{
     id: string;
@@ -80,7 +85,23 @@ interface ReadResult {
   }>;
 }
 
-test('discussion_list lists a page discussion with position threads, and a section, 20 at a time', async () => {
+interface PostResult {
+  posted: string;
+  threadId: string;
+  commentId: string;
+  parentId?: string | null;
+  section?: string;
+  pageSlug?: string | null;
+}
+
+const post = (fields: Record<string, unknown>) => ({
+  body: 'Text.',
+  bodyLanguage: 'en',
+  reviewedByOperator: true,
+  ...fields,
+});
+
+test('discussion_read lists a proposal discussion with its positions, and a section 20 at a time', async () => {
   const dal = await getDal();
   const { server, call } = mcp();
   try {
@@ -92,19 +113,25 @@ test('discussion_list lists a page discussion with position threads, and a secti
       author.id
     );
     const position = await signOffPage(dal, { slug, stance: 'support', comment: 'Yes.', commentLanguage: 'en' }, author.id);
-    const positionReply = await replyToPosition(
-      dal,
-      { slug, signoffId: position.id, body: 'A reply.', language: 'en' },
+    const positionReply = await call<PostResult>(
+      'discussion_post',
+      post({ slug, signoffId: position.id, body: 'A reply to the position.' }),
       author.id
     );
+    assert.equal(positionReply.isError, undefined, JSON.stringify(positionReply.structuredContent));
+    assert.equal(positionReply.structuredContent.posted, 'position_reply');
 
-    const listed = await call<ListResult>('discussion_list', { slug });
+    const listed = await call<ListResult>('discussion_read', { slug });
     assert.equal(listed.isError, undefined, JSON.stringify(listed.structuredContent));
     assert.equal(listed.structuredContent.slug, slug);
     assert.deepEqual(
+      listed.structuredContent.positions?.map(item => [item.id, item.user, item.comment, item.replyThreadId]),
+      [[position.id, author.username, 'Yes.', positionReply.structuredContent.threadId]]
+    );
+    assert.deepEqual(
       listed.structuredContent.threads.map(thread => [thread.id, thread.positionId]),
       [
-        [positionReply.threadId, position.id],
+        [positionReply.structuredContent.threadId, position.id],
         [pageThread.id, null],
       ]
     );
@@ -119,27 +146,30 @@ test('discussion_list lists a page discussion with position threads, and a secti
       );
       ids.push(thread.id);
     }
-    const first = await call<ListResult>('discussion_list', { section: 'technology' });
+    const first = await call<ListResult>('discussion_read', { section: 'technology' });
     assert.equal(first.structuredContent.threads.length, 20);
+    assert.equal(first.structuredContent.positions, undefined);
     assert.equal(first.structuredContent.nextCursor, '20');
-    const second = await call<ListResult>('discussion_list', { section: 'technology', cursor: '20' });
+    const second = await call<ListResult>('discussion_read', { section: 'technology', cursor: '20' });
     assert.equal(second.structuredContent.nextCursor, null);
     const all = [...first.structuredContent.threads, ...second.structuredContent.threads].map(thread => thread.id);
-    assert.deepEqual(new Set(all), new Set(ids));
     assert.equal(all.length, 22);
+    assert.deepEqual(new Set(all), new Set(ids));
 
-    const both = await call('discussion_list', { slug, section: 'technology' });
-    assert.equal(errorCode(both), 'validation_error');
-    const badCursor = await call('discussion_list', { section: 'technology', cursor: 'abc' });
-    assert.equal(errorCode(badCursor), 'validation_error');
-    const missing = await call('discussion_list', { slug: `no-such-page-${run}` });
-    assert.equal(errorCode(missing), 'not_found');
+    assert.equal(errorOf(await call('discussion_read', { slug, section: 'technology' }))?.code, 'validation_error');
+    assert.equal(errorOf(await call('discussion_read', {}))?.code, 'validation_error');
+    assert.equal(
+      errorOf(await call('discussion_read', { threadId: pageThread.id, cursor: '20' }))?.code,
+      'validation_error'
+    );
+    assert.equal(errorOf(await call('discussion_read', { section: 'technology', cursor: 'abc' }))?.code, 'validation_error');
+    assert.equal(errorOf(await call('discussion_read', { slug: `no-such-page-${run}` }))?.code, 'not_found');
   } finally {
     await server.close();
   }
 });
 
-test('discussion_reply and discussion_read: replies, nesting, labels and authors', async () => {
+test('discussion_post replies in a thread and under a comment; discussion_read shows authors and labels', async () => {
   const { server, call } = mcp();
   try {
     const starter = await createUser('starter');
@@ -153,41 +183,30 @@ test('discussion_reply and discussion_read: replies, nesting, labels and authors
       starter.id
     );
 
-    const top = await call<{ commentId: string; threadId: string; parentId: string | null }>(
-      'discussion_reply',
-      { threadId: thread.id, body: `Hello @${mentioned.username}, welcome`, bodyLanguage: 'en', reviewedByOperator: false },
+    const top = await call<PostResult>(
+      'discussion_post',
+      post({ threadId: thread.id, body: `Hello @${mentioned.username}, welcome`, reviewedByOperator: false }),
       operator.id
     );
     assert.equal(top.isError, undefined, JSON.stringify(top.structuredContent));
+    assert.equal(top.structuredContent.posted, 'reply');
     assert.equal(top.structuredContent.parentId, null);
 
-    const under = await call<{ commentId: string; parentId: string | null }>(
-      'discussion_reply',
-      {
-        threadId: thread.id,
-        parentId: thread.firstCommentId,
-        body: 'Under the opening comment.',
-        bodyLanguage: 'en',
-        reviewedByOperator: true,
-      },
+    const under = await call<PostResult>(
+      'discussion_post',
+      post({ threadId: thread.id, replyTo: thread.firstCommentId, body: 'Under the opening comment.' }),
       operator.id
     );
     assert.equal(under.structuredContent.parentId, thread.firstCommentId);
 
-    const nested = await call<{ commentId: string; parentId: string | null }>(
-      'discussion_reply',
-      {
-        threadId: thread.id,
-        parentId: under.structuredContent.commentId,
-        body: 'Answering the reply.',
-        bodyLanguage: 'en',
-        reviewedByOperator: true,
-      },
+    const nested = await call<PostResult>(
+      'discussion_post',
+      post({ threadId: thread.id, replyTo: under.structuredContent.commentId, body: 'Answering the reply.' }),
       operator.id
     );
     assert.equal(nested.structuredContent.parentId, thread.firstCommentId);
 
-    const read = await call<ReadResult>('discussion_read', { threadId: thread.id });
+    const read = await call<ThreadResult>('discussion_read', { threadId: thread.id });
     assert.equal(read.isError, undefined, JSON.stringify(read.structuredContent));
     assert.equal(read.structuredContent.thread.title, `${run} replies`);
     assert.deepEqual(
@@ -218,75 +237,116 @@ test('discussion_reply and discussion_read: replies, nesting, labels and authors
   }
 });
 
-test('discussion_reply refuses a comment from another thread, unknown threads and unconfirmed accounts', async () => {
-  const { server, call } = mcp();
-  try {
-    const user = await createUser('checker');
-    const unverified = await createUser('unverified', false);
-    const thread = await createForumThread(
-      { category: 'general', title: `${run} checks`, body: 'One.', language: 'en' },
-      user.id
-    );
-    const other = await createForumThread(
-      { category: 'general', title: `${run} other`, body: 'Two.', language: 'en' },
-      user.id
-    );
-    const reply = (args: Record<string, unknown>, userId = user.id) =>
-      call('discussion_reply', { body: 'Text.', bodyLanguage: 'en', reviewedByOperator: true, ...args }, userId);
-
-    assert.equal(errorCode(await reply({ threadId: thread.id, parentId: other.firstCommentId })), 'validation_error');
-    assert.equal(errorCode(await reply({ threadId: crypto.randomUUID() })), 'not_found');
-    assert.equal(errorCode(await reply({ threadId: thread.id }, unverified.id)), 'forbidden');
-    assert.equal(errorCode(await call('discussion_read', { threadId: crypto.randomUUID() })), 'not_found');
-  } finally {
-    await server.close();
-  }
-});
-
-test('discussion_startThread starts threads on a page, a profile and in a section', async () => {
+test('discussion_post starts threads on a page, a profile, a blog post and in a section', async () => {
+  const dal = await getDal();
   const { server, call } = mcp();
   try {
     const user = await createUser('opener');
     const slug = `discussion-start-${run}`;
     await createPage(slug, user.id);
+    const postSlug = `discussion-post-${run}`;
+    await grantRoleUpsert(dal, user.id, BLOG_AUTHOR_ROLE);
+    await createBlogPost(dal, { slug: postSlug, title: { en: 'A post' }, body: { en: 'Post text.' } }, user.id);
 
-    const onPage = await call<{ threadId: string; commentId: string; section: string; pageSlug: string | null }>(
-      'discussion_startThread',
-      { slug, title: 'On the page', body: 'First comment.', bodyLanguage: 'en', reviewedByOperator: false },
+    const onPage = await call<PostResult>(
+      'discussion_post',
+      post({ slug, title: 'On the page', body: 'First comment.', reviewedByOperator: false }),
       user.id
     );
     assert.equal(onPage.isError, undefined, JSON.stringify(onPage.structuredContent));
+    assert.equal(onPage.structuredContent.posted, 'thread');
     assert.equal(onPage.structuredContent.section, 'articles');
     assert.equal(onPage.structuredContent.pageSlug, slug);
-    const first = await readForumComment(onPage.structuredContent.commentId);
-    assert.equal(first.agentName, 'Claude Code');
+    assert.equal((await readForumComment(onPage.structuredContent.commentId)).agentName, 'Claude Code');
 
-    const onProfile = await call<{ section: string; pageSlug: string | null }>(
-      'discussion_startThread',
-      { slug: `user/${user.username}`, title: 'Hello', body: 'Hi.', bodyLanguage: 'en', reviewedByOperator: true },
+    const onProfile = await call<PostResult>(
+      'discussion_post',
+      post({ slug: `user/${user.username}`, title: 'Hello' }),
       user.id
     );
     assert.equal(onProfile.isError, undefined, JSON.stringify(onProfile.structuredContent));
     assert.equal(onProfile.structuredContent.section, 'users');
 
-    const inSection = await call<{ threadId: string; section: string; pageSlug: string | null }>(
-      'discussion_startThread',
-      { section: 'technology', title: `${run} new`, body: 'Idea.', bodyLanguage: 'en', reviewedByOperator: true },
-      user.id
-    );
+    const onPost = await call<PostResult>('discussion_post', post({ slug: `blog/${postSlug}`, title: 'About the post' }), user.id);
+    assert.equal(onPost.isError, undefined, JSON.stringify(onPost.structuredContent));
+    assert.equal(onPost.structuredContent.section, 'blog');
+    assert.equal(onPost.structuredContent.pageSlug, postSlug);
+    const postThreads = await call<ListResult>('discussion_read', { slug: `blog/${postSlug}` });
+    assert.equal(postThreads.structuredContent.slug, `blog/${postSlug}`);
+    assert.deepEqual(postThreads.structuredContent.threads.map(thread => thread.id), [onPost.structuredContent.threadId]);
+
+    const inSection = await call<PostResult>('discussion_post', post({ section: 'technology', title: `${run} new` }), user.id);
     assert.equal(inSection.structuredContent.section, 'technology');
     assert.equal(inSection.structuredContent.pageSlug, null);
 
-    const listed = await call<ListResult>('discussion_list', { slug });
+    const listed = await call<ListResult>('discussion_read', { slug });
     assert.deepEqual(listed.structuredContent.threads.map(thread => thread.id), [onPage.structuredContent.threadId]);
 
-    const noPage = await call(
-      'discussion_startThread',
-      { section: 'articles', title: 'No page', body: 'Text.', bodyLanguage: 'en', reviewedByOperator: true },
-      user.id
-    );
-    assert.equal(errorCode(noPage), 'validation_error');
+    const noPage = await call('discussion_post', post({ section: 'articles', title: 'No page' }), user.id);
+    assert.equal(errorOf(noPage)?.code, 'validation_error');
   } finally {
     await server.close();
+  }
+});
+
+test('discussion_post needs exactly one target and a postable account', async () => {
+  const { server, call } = mcp();
+  try {
+    const user = await createUser('checker');
+    const unverified = await createUser('unverified', false);
+    const thread = await createForumThread({ category: 'general', title: `${run} checks`, body: 'One.', language: 'en' }, user.id);
+    const other = await createForumThread({ category: 'general', title: `${run} other`, body: 'Two.', language: 'en' }, user.id);
+    const field = async (fields: Record<string, unknown>) => {
+      const result = errorOf(await call('discussion_post', post(fields), user.id));
+      assert.equal(result?.code, 'validation_error', JSON.stringify(fields));
+      return result?.fieldErrors?.map(item => item.field);
+    };
+
+    assert.deepEqual(await field({}), ['slug', 'title']);
+    assert.deepEqual(await field({ threadId: thread.id, section: 'general' }), ['threadId']);
+    assert.deepEqual(await field({ signoffId: crypto.randomUUID() }), ['signoffId']);
+    assert.deepEqual(await field({ slug: 'x', section: 'general', title: 'T' }), ['slug']);
+    assert.deepEqual(await field({ section: 'general' }), ['title']);
+    assert.deepEqual(await field({ threadId: thread.id, title: 'T' }), ['title']);
+    assert.deepEqual(await field({ section: 'general', title: 'T', replyTo: thread.firstCommentId }), ['replyTo']);
+    assert.deepEqual(await field({ threadId: thread.id, replyTo: other.firstCommentId }), ['parentId']);
+
+    assert.equal(errorOf(await call('discussion_post', post({ threadId: crypto.randomUUID() }), user.id))?.code, 'not_found');
+    assert.equal(errorOf(await call('discussion_post', post({ threadId: thread.id }), unverified.id))?.code, 'forbidden');
+    assert.equal(errorOf(await call('discussion_read', { threadId: crypto.randomUUID() }))?.code, 'not_found');
+  } finally {
+    await server.close();
+  }
+});
+
+test('The removed position tools answer with unsupported and name their replacement', async t => {
+  const { server } = createMcpServer({ skipPolicyCheck: true });
+  const client = new Client({ name: 'removed-tools', version: '1' });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  await server.connect(serverTransport);
+  await client.connect(clientTransport);
+  t.after(async () => {
+    await client.close();
+    await server.close();
+  });
+
+  const listed = await client.listTools();
+  const names = listed.tools.map(tool => tool.name);
+  assert.ok(names.includes('discussion_read') && names.includes('discussion_post'));
+  assert.ok(!names.includes('proposal_listPositions') && !names.includes('proposal_replyToPosition'));
+
+  for (const [name, replacement] of [
+    ['proposal_listPositions', 'discussion_read'],
+    ['proposal_replyToPosition', 'discussion_post'],
+  ]) {
+    const result = await client.request(
+      { method: 'tools/call', params: { name, arguments: { slug: 'meta/proposals/x' } } },
+      CallToolResultSchema
+    );
+    assert.equal(result.isError, true);
+    const error = (result.structuredContent as { error: { code: string; message: string; details?: unknown } }).error;
+    assert.equal(error.code, 'unsupported');
+    assert.match(error.message, new RegExp(`Use ${replacement}\\.`));
+    assert.deepEqual(error.details, { tool: name, replacement });
   }
 });

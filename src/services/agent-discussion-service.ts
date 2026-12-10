@@ -1,11 +1,16 @@
 import type { DataAccessLayer } from 'rev-dal/lib/data-access-layer';
 import { ForbiddenError, NotFoundError, ValidationCollector } from '../lib/errors.js';
-import { forumPageCategory } from '../lib/forum-paths.js';
+import { forumPageCategory, PAGE_FORUM_CATEGORIES } from '../lib/forum-paths.js';
 import { profileSlug } from '../lib/profile-paths.js';
 import ForumThread from '../models/forum-thread.js';
 import PageSignoff from '../models/page-signoff.js';
 import User from '../models/user.js';
-import { listPageDiscussionSlugs, listThreadComments } from './discussion-service.js';
+import { findCurrentPostBySlugOrAlias } from './blog-post-service.js';
+import {
+  listPageDiscussionSlugs,
+  listPostDiscussionSlugs,
+  listThreadComments,
+} from './discussion-service.js';
 import {
   type CommentAgent,
   createForumComment,
@@ -13,8 +18,8 @@ import {
   FORUM_CATEGORIES,
   readForumThread,
 } from './forum-service.js';
-import { canSignOffPages, isSignoffPageSlug } from './page-signoff-service.js';
-import { POSITION_ATTACHMENT } from './position-reply-service.js';
+import { canSignOffPages, isSignoffPageSlug, listActivePageSignoffs } from './page-signoff-service.js';
+import { listPositionReplies, POSITION_ATTACHMENT, replyToPosition } from './position-reply-service.js';
 import { findProfileOwnerBySlug } from './profile-service.js';
 import { loadUserAuthors } from './user-lookup-service.js';
 import { normalizeSlugInput } from './validation.js';
@@ -24,6 +29,8 @@ export const DISCUSSION_LIST_LIMIT = 20;
 
 // Contributor talk threads are reached through the profile slug, not a section.
 export const DISCUSSION_SECTIONS = FORUM_CATEGORIES.filter(category => category !== 'users');
+
+const BLOG_PREFIX = 'blog/';
 
 export interface DiscussionThreadSummary {
   id: string;
@@ -68,106 +75,171 @@ const pickLanguage = (map: Record<string, string> | null | undefined, language: 
   return { text: chosen ? (values[chosen] ?? '') : '', language: chosen };
 };
 
+const isSection = (value: string) => DISCUSSION_SECTIONS.includes(value as (typeof DISCUSSION_SECTIONS)[number]);
+
 const parseCursor = (cursor: string | undefined) => {
   if (cursor === undefined) return 0;
   const offset = /^\d{1,9}$/.test(cursor) ? Number(cursor) : Number.NaN;
   if (!Number.isFinite(offset)) {
-    const errors = new ValidationCollector('Invalid discussion list input.');
-    errors.add('cursor', 'must be a cursor returned by discussion_list.', 'invalid');
+    const errors = new ValidationCollector('Invalid discussion input.');
+    errors.add('cursor', 'must be a nextCursor returned by discussion_read.', 'invalid');
     errors.throwIfAny();
   }
   return offset;
 };
 
-const resolvePageSlugs = async (dalInstance: DataAccessLayer, slug: string) => {
+type DiscussionTarget =
+  | { kind: 'page'; slug: string; slugs: string[]; page: Awaited<ReturnType<typeof readWikiPage>> | null }
+  | { kind: 'post'; slug: string; postSlug: string; slugs: string[] };
+
+/**
+ * What a discussion address names: a blog post (blog/<slug>), a wiki or meta
+ * page, or a contributor profile, with every slug its threads may be stored
+ * under after renames.
+ */
+const resolveDiscussionTarget = async (dalInstance: DataAccessLayer, slug: string): Promise<DiscussionTarget> => {
   const normalized = normalizeSlugInput(slug, 'slug');
+  if (normalized.startsWith(BLOG_PREFIX)) {
+    const post = await findCurrentPostBySlugOrAlias(dalInstance, normalized.slice(BLOG_PREFIX.length));
+    if (!post) throw new NotFoundError('Blog post not found.', { slug: normalized });
+    return {
+      kind: 'post',
+      slug: `${BLOG_PREFIX}${post.slug}`,
+      postSlug: post.slug,
+      slugs: await listPostDiscussionSlugs(dalInstance, post),
+    };
+  }
   if (!forumPageCategory(normalized)) {
-    throw new NotFoundError('Only wiki pages, meta pages and contributor profiles have discussions.', { slug: normalized });
+    throw new NotFoundError('Only pages, contributor profiles and blog posts (blog/<slug>) have discussions.', {
+      slug: normalized,
+    });
   }
   try {
     const page = await readWikiPage(dalInstance, normalized);
-    return { page, slugs: await listPageDiscussionSlugs(dalInstance, page) };
+    return { kind: 'page', slug: page.slug, page, slugs: await listPageDiscussionSlugs(dalInstance, page) };
   } catch (error) {
     if (!(error instanceof NotFoundError)) throw error;
     const owner = await findProfileOwnerBySlug(dalInstance, normalized);
     if (!owner) throw error;
-    return { page: null, slugs: [profileSlug(owner.username)] };
+    const ownerSlug = profileSlug(owner.username);
+    return { kind: 'page', slug: ownerSlug, page: null, slugs: [ownerSlug] };
   }
 };
 
-/**
- * The threads of a page's discussion (with the reply threads of positions on
- * a proposal) or of a forum section, the most recent activity first.
- */
-export const listDiscussionThreads = async (
-  dalInstance: DataAccessLayer,
-  { slug, section, cursor }: { slug?: string; section?: string; cursor?: string }
-): Promise<{ slug?: string; section?: string; threads: DiscussionThreadSummary[]; nextCursor: string | null }> => {
-  const errors = new ValidationCollector('Invalid discussion list input.');
-  if (Boolean(slug) === Boolean(section)) errors.add('slug', 'give either slug or section, not both.', 'invalid');
-  if (section && !DISCUSSION_SECTIONS.includes(section as (typeof DISCUSSION_SECTIONS)[number])) {
-    errors.add('section', `must be one of: ${DISCUSSION_SECTIONS.join(', ')}.`, 'invalid');
-  }
-  errors.throwIfAny();
-  const offset = parseCursor(cursor);
+const nonEmpty = (values: string[]) => {
+  const [first, ...rest] = values;
+  return first === undefined ? null : ([first, ...rest] as [string, ...string[]]);
+};
 
+const listThreadsIn = async (
+  dalInstance: DataAccessLayer,
+  scope: { section: string } | { target: DiscussionTarget }
+) => {
   const Threads = dalInstance.getModel(ForumThread);
   const fields = [
     'id', 'category', 'pageSlug', 'title', 'canonicalLanguage', 'pinned', 'attachedType', 'attachedId',
     'createdAt', 'commentCount', 'latestCommentAt',
   ] as const;
-  let rows: Awaited<ReturnType<ReturnType<typeof Threads.filterWhere>['select']>>;
-  let resolvedSlug: string | undefined;
-  if (section) {
-    rows = await Threads.filterWhere({ category: section, attachedType: null }).select(...fields);
-  } else {
-    const { page, slugs } = await resolvePageSlugs(dalInstance, slug as string);
-    resolvedSlug = page?.slug ?? slugs[0];
-    const [first, ...rest] = slugs;
-    rows = await Threads.filterWhere({
-      pageSlug: Threads.ops.in([first as string, ...rest]),
-      attachedType: null,
-    }).select(...fields);
-    if (page && isSignoffPageSlug(page.slug)) {
-      const signoffs = await PageSignoff.filterWhere({ pageId: page.id }).select('id');
-      const [firstSignoff, ...otherSignoffs] = signoffs.map(signoff => signoff.id);
-      if (firstSignoff) {
-        rows = rows.concat(
-          await Threads.filterWhere({
-            attachedType: POSITION_ATTACHMENT,
-            attachedId: Threads.ops.in([firstSignoff, ...otherSignoffs]),
-          }).select(...fields)
-        );
-      }
+  if ('section' in scope) {
+    return Threads.filterWhere({ category: scope.section, attachedType: null }).select(...fields);
+  }
+  const { target } = scope;
+  const slugs = nonEmpty(target.slugs);
+  if (!slugs) return [];
+  const categories = nonEmpty(target.kind === 'post' ? ['blog'] : [...PAGE_FORUM_CATEGORIES]) as [string, ...string[]];
+  let rows = await Threads.filterWhere({
+    pageSlug: Threads.ops.in(slugs),
+    category: Threads.ops.in(categories),
+    attachedType: null,
+  }).select(...fields);
+  if (target.kind === 'page' && target.page && isSignoffPageSlug(target.page.slug)) {
+    const signoffs = await PageSignoff.filterWhere({ pageId: target.page.id }).select('id');
+    const signoffIds = nonEmpty(signoffs.map(signoff => signoff.id));
+    if (signoffIds) {
+      rows = rows.concat(
+        await Threads.filterWhere({
+          attachedType: POSITION_ATTACHMENT,
+          attachedId: Threads.ops.in(signoffIds),
+        }).select(...fields)
+      );
     }
   }
+  return rows;
+};
 
-  const summaries = rows.map(row => {
-      const createdAt = row.createdAt ?? null;
-      const latest = row.latestCommentAt ?? null;
-      const title = pickLanguage(row.title, row.canonicalLanguage);
-      return {
-        id: row.id,
-        title: unescapeTitle(title.text),
-        titleLanguage: title.language,
-        section: row.category,
-        pageSlug: row.pageSlug ?? null,
-        positionId: row.attachedType === POSITION_ATTACHMENT ? (row.attachedId ?? null) : null,
-        pinned: Boolean(row.pinned),
-        commentCount: row.commentCount,
-        createdAt,
-        latestActivityAt: latest && createdAt && latest > createdAt ? latest : (createdAt ?? latest),
-      };
-    });
+const listPositions = async (dalInstance: DataAccessLayer, pageId: string) => {
+  const signoffs = await listActivePageSignoffs(dalInstance, pageId);
+  const replies = await listPositionReplies(dalInstance, signoffs.map(signoff => signoff.id));
+  const userIds = new Set<string>(signoffs.map(signoff => signoff.userId));
+  for (const thread of replies.values()) {
+    for (const reply of thread.replies) if (reply.authorId) userIds.add(reply.authorId);
+  }
+  const authors = await loadUserAuthors(dalInstance, userIds);
+  const username = (id: string | null) => (id ? (authors.get(id)?.username ?? null) : null);
+  return signoffs.map(signoff => ({
+    id: signoff.id,
+    user: username(signoff.userId),
+    stance: signoff.stance,
+    comment: signoff.comment,
+    commentLanguage: signoff.commentLanguage,
+    revId: signoff.revId,
+    signedAt: signoff.signedAt,
+    replyThreadId: replies.get(signoff.id)?.threadId ?? null,
+    replies: (replies.get(signoff.id)?.replies ?? []).map(reply => ({
+      id: reply.id,
+      user: username(reply.authorId),
+      body: reply.body,
+      bodyLanguage: reply.bodyLanguage,
+      agentAuthored: reply.agentAuthored,
+      agentName: reply.agentName,
+      createdAt: reply.createdAt,
+      edited: reply.edited,
+    })),
+  }));
+};
+
+/**
+ * The threads of a page's, profile's or blog post's discussion, or of a forum
+ * section, the most recent activity first. On a proposal, also its current
+ * positions with their replies, and the threads holding those replies.
+ */
+export const listDiscussion = async (
+  dalInstance: DataAccessLayer,
+  { slug, section, cursor }: { slug?: string; section?: string; cursor?: string }
+) => {
+  const offset = parseCursor(cursor);
+  const target = slug ? await resolveDiscussionTarget(dalInstance, slug) : null;
+  const rows = await listThreadsIn(dalInstance, target ? { target } : { section: section as string });
+
+  const summaries: DiscussionThreadSummary[] = rows.map(row => {
+    const createdAt = row.createdAt ?? null;
+    const latest = row.latestCommentAt ?? null;
+    const title = pickLanguage(row.title, row.canonicalLanguage);
+    return {
+      id: row.id,
+      title: unescapeTitle(title.text),
+      titleLanguage: title.language,
+      section: row.category,
+      pageSlug: row.pageSlug ?? null,
+      positionId: row.attachedType === POSITION_ATTACHMENT ? (row.attachedId ?? null) : null,
+      pinned: Boolean(row.pinned),
+      commentCount: row.commentCount,
+      createdAt,
+      latestActivityAt: latest && createdAt && latest > createdAt ? latest : (createdAt ?? latest),
+    };
+  });
   const time = (date: Date | null) => date?.getTime() ?? Number.NEGATIVE_INFINITY;
   summaries.sort(
     (a, b) => time(b.latestActivityAt) - time(a.latestActivityAt) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
   );
-  const threads = summaries.slice(offset, offset + DISCUSSION_LIST_LIMIT);
   const next = offset + DISCUSSION_LIST_LIMIT;
+  const page = target?.kind === 'page' ? target.page : null;
+  const positions = page && isSignoffPageSlug(page.slug) ? await listPositions(dalInstance, page.id) : undefined;
   return {
-    ...(section ? { section } : { slug: resolvedSlug }),
-    threads,
+    ...(target ? { slug: target.slug } : { section }),
+    ...(page ? { currentRevId: page.currentRevId } : {}),
+    ...(positions ? { positions } : {}),
+    threads: summaries.slice(offset, next),
     nextCursor: next < summaries.length ? String(next) : null,
   };
 };
@@ -209,8 +281,27 @@ export const readDiscussionThread = async (dalInstance: DataAccessLayer, threadI
   };
 };
 
-// The same rules as replies to positions: posting needs an account that is
-// not blocked and a confirmed email address.
+export interface DiscussionReadInput {
+  slug?: string;
+  section?: string;
+  cursor?: string;
+  threadId?: string;
+}
+
+/** Either a thread with its comments, or the threads of a discussion. */
+export const readDiscussion = async (dalInstance: DataAccessLayer, input: DiscussionReadInput) => {
+  const { slug, section, cursor, threadId } = input;
+  const errors = new ValidationCollector('Invalid discussion input.');
+  const targets = [slug, section, threadId].filter(Boolean).length;
+  if (targets !== 1) errors.add('threadId', 'give exactly one of slug, section or threadId.', 'invalid');
+  if (section && !isSection(section)) errors.add('section', `must be one of: ${DISCUSSION_SECTIONS.join(', ')}.`, 'invalid');
+  if (threadId && cursor !== undefined) errors.add('cursor', 'is only used with slug or section.', 'invalid');
+  errors.throwIfAny();
+  return threadId ? readDiscussionThread(dalInstance, threadId) : listDiscussion(dalInstance, { slug, section, cursor });
+};
+
+// The same rules as on the website: posting needs an account that is not
+// blocked and a confirmed email address.
 const requireDiscussionPoster = async (dalInstance: DataAccessLayer, userId: string) => {
   if (!(await canSignOffPages(dalInstance, userId))) {
     throw new ForbiddenError('Blocked or unknown users cannot post in discussions.');
@@ -221,60 +312,80 @@ const requireDiscussionPoster = async (dalInstance: DataAccessLayer, userId: str
   }
 };
 
-const requireBody = (body: string, errors: ValidationCollector) => {
-  if (typeof body !== 'string' || !body.trim()) errors.add('body', 'must not be empty.', 'required');
-};
+export interface DiscussionPostInput extends Poster {
+  threadId?: string;
+  replyTo?: string;
+  signoffId?: string;
+  slug?: string;
+  section?: string;
+  title?: string;
+  body: string;
+  language: string;
+}
 
 /**
- * Reply in a thread, to the thread or under one of its comments. Replies
- * nest one level deep: answering a reply files the answer under the same
- * top comment.
+ * Post in a discussion: a reply in a thread (optionally under one of its
+ * comments; replies nest one level deep), a reply to a position on a
+ * proposal, or the first comment of a new thread on a page, profile, blog
+ * post or forum section.
  */
-export const replyInDiscussion = async (
-  dalInstance: DataAccessLayer,
-  {
-    threadId, parentId, body, language, agent, tags,
-  }: { threadId: string; parentId?: string | null; body: string; language: string } & Poster,
-  userId: string
-) => {
-  const errors = new ValidationCollector('Invalid discussion reply input.');
-  requireBody(body, errors);
-  errors.throwIfAny();
-  await requireDiscussionPoster(dalInstance, userId);
-  const comment = await createForumComment(
-    { threadId, parentId: parentId ?? null, body: body.trim(), language, agent, tags },
-    userId
-  );
-  return { threadId: comment.threadId, commentId: comment.id, parentId: comment.parentId };
-};
-
-/** Start a thread in a page's discussion or in a forum section. */
-export const startDiscussionThread = async (
-  dalInstance: DataAccessLayer,
-  {
-    slug, section, title, body, language, agent, tags,
-  }: { slug?: string; section?: string; title: string; body: string; language: string } & Poster,
-  userId: string
-) => {
-  const errors = new ValidationCollector('Invalid discussion thread input.');
-  if (Boolean(slug) === Boolean(section)) errors.add('slug', 'give either slug or section, not both.', 'invalid');
-  if (section && !DISCUSSION_SECTIONS.includes(section as (typeof DISCUSSION_SECTIONS)[number])) {
-    errors.add('section', `must be one of: ${DISCUSSION_SECTIONS.join(', ')}.`, 'invalid');
+export const postInDiscussion = async (dalInstance: DataAccessLayer, input: DiscussionPostInput, userId: string) => {
+  const { threadId, replyTo, signoffId, slug, section, title, body, language, agent, tags } = input;
+  const errors = new ValidationCollector('Invalid discussion post input.');
+  const startsThread = !threadId && !signoffId;
+  if (threadId && (signoffId || slug || section)) {
+    errors.add('threadId', 'give exactly one target: threadId, signoffId with slug, or slug or section with title.', 'invalid');
+  } else if (signoffId && (section || !slug)) {
+    errors.add('signoffId', 'needs the proposal slug, and no section.', 'invalid');
+  } else if (startsThread && Boolean(slug) === Boolean(section)) {
+    errors.add('slug', 'give exactly one target: threadId, signoffId with slug, or slug or section with title.', 'invalid');
   }
-  requireBody(body, errors);
+  if (replyTo && !threadId) errors.add('replyTo', 'is only used with threadId.', 'invalid');
+  if (startsThread && !title?.trim()) errors.add('title', 'is needed to start a thread.', 'required');
+  if (!startsThread && title !== undefined) errors.add('title', 'is only used to start a thread.', 'invalid');
+  if (section && !isSection(section)) errors.add('section', `must be one of: ${DISCUSSION_SECTIONS.join(', ')}.`, 'invalid');
+  if (typeof body !== 'string' || !body.trim()) errors.add('body', 'must not be empty.', 'required');
   errors.throwIfAny();
   await requireDiscussionPoster(dalInstance, userId);
+  const text = body.trim();
+
+  if (threadId) {
+    const comment = await createForumComment(
+      { threadId, parentId: replyTo ?? null, body: text, language, agent, tags },
+      userId
+    );
+    return { posted: 'reply' as const, threadId: comment.threadId, commentId: comment.id, parentId: comment.parentId };
+  }
+  if (signoffId) {
+    const reply = await replyToPosition(
+      dalInstance,
+      { slug: slug as string, signoffId, body: text, language, agent, tags },
+      userId
+    );
+    return { posted: 'position_reply' as const, threadId: reply.threadId, commentId: reply.commentId, signoffId };
+  }
 
   let category = section as string;
   let pageSlug: string | undefined;
   if (slug) {
-    const { page, slugs } = await resolvePageSlugs(dalInstance, slug);
-    pageSlug = page?.slug ?? (slugs[0] as string);
-    category = forumPageCategory(pageSlug) ?? 'articles';
+    const target = await resolveDiscussionTarget(dalInstance, slug);
+    if (target.kind === 'post') {
+      category = 'blog';
+      pageSlug = target.postSlug;
+    } else {
+      pageSlug = target.slug;
+      category = forumPageCategory(target.slug) ?? 'articles';
+    }
   }
   const thread = await createForumThread(
-    { category, pageSlug, title, body: body.trim(), language, agent, tags },
+    { category, pageSlug, title: title as string, body: text, language, agent, tags },
     userId
   );
-  return { threadId: thread.id, commentId: thread.firstCommentId, section: thread.category, pageSlug: thread.pageSlug ?? null };
+  return {
+    posted: 'thread' as const,
+    threadId: thread.id,
+    commentId: thread.firstCommentId,
+    section: thread.category,
+    pageSlug: thread.pageSlug ?? null,
+  };
 };

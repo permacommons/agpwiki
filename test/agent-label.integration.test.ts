@@ -56,9 +56,9 @@ const mcpAs = (clientName: string | null) => {
   return { server, tools };
 };
 
-test('proposal_replyToPosition requires reviewedByOperator, with no default', () => {
+test('discussion_post requires reviewedByOperator, with no default', () => {
   const { tools } = mcpAs(null);
-  const schema = tools.proposal_replyToPosition.inputSchema;
+  const schema = tools.discussion_post.inputSchema;
   const base = { slug: 'meta/proposals/x', signoffId: crypto.randomUUID(), body: 'Hi', bodyLanguage: 'en', policyHash: 'x' };
   const missing = schema.safeParse(base);
   assert.equal(missing.success, false);
@@ -83,7 +83,7 @@ test('Agent replies are labelled with the client name; reviewed and web replies 
     const position = await signOffPage(dal, { slug, stance: 'support', comment: 'Yes.', commentLanguage: 'en' }, proposer.id);
     const auth = { authInfo: { extra: { userId: operator.id } } };
     const reply = (body: string, reviewedByOperator: boolean) =>
-      tools.proposal_replyToPosition.handler(
+      tools.discussion_post.handler(
         { slug, signoffId: position.id, body, bodyLanguage: 'en', reviewedByOperator },
         auth
       );
@@ -106,7 +106,7 @@ test('Agent replies are labelled with the client name; reviewed and web replies 
     assert.equal(web.agentAuthored, false);
     assert.equal(web.agentName, null);
 
-    const listed = await tools.proposal_listPositions.handler({ slug });
+    const listed = await tools.discussion_read.handler({ slug });
     const replies = (listed.structuredContent as {
       positions: Array<{ replies: Array<{ id: string; agentAuthored: boolean; agentName: string | null }> }>;
     }).positions[0].replies;
