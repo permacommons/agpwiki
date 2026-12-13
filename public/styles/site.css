@@ -3592,8 +3592,15 @@ altcha-widget {
   font-family: 'IBM Plex Sans', sans-serif;
   font-size: 0.9rem;
 }
-.article > .page-tabs {
+/* The tab row ends with the text, unless an infobox or an image is
+   floated into the space to the right of it. */
+.article:has(> .infobox, > figure.media-image-flow) > .page-tabs {
   max-width: none;
+}
+@media (min-width: 80rem) {
+  .article:has(> figure.media-image-side) > .page-tabs {
+    max-width: none;
+  }
 }
 .page-tab {
   padding: 0.4rem 0.8rem;
