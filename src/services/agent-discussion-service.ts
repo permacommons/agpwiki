@@ -16,7 +16,7 @@ import {
   createForumComment,
   createForumThread,
   FORUM_CATEGORIES,
-  readForumThread,
+  readForumThreadMetadata,
 } from './forum-service.js';
 import { canSignOffPages, isSignoffPageSlug, listActivePageSignoffs } from './page-signoff-service.js';
 import { listPositionReplies, POSITION_ATTACHMENT, replyToPosition } from './position-reply-service.js';
@@ -246,7 +246,7 @@ export const listDiscussion = async (
 
 /** One thread with all its comments, oldest first, and who wrote each one. */
 export const readDiscussionThread = async (dalInstance: DataAccessLayer, threadId: string) => {
-  const { thread } = await readForumThread(dalInstance, threadId);
+  const thread = await readForumThreadMetadata(threadId);
   const comments = await listThreadComments(dalInstance, [thread.id]);
   const authors = await loadUserAuthors(
     dalInstance,

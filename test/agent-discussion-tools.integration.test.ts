@@ -282,8 +282,14 @@ test('discussion_post starts threads on a page, a profile, a blog post and in a 
     const listed = await call<ListResult>('discussion_read', { slug });
     assert.deepEqual(listed.structuredContent.threads.map(thread => thread.id), [onPage.structuredContent.threadId]);
 
-    const noPage = await call('discussion_post', post({ section: 'articles', title: 'No page' }), user.id);
-    assert.equal(errorOf(noPage)?.code, 'validation_error');
+    const policy = await call<PostResult>('discussion_post', post({ section: 'policy', title: 'Standalone policy' }), user.id);
+    assert.equal(policy.structuredContent.section, 'policy');
+    assert.equal(policy.structuredContent.pageSlug, null);
+
+    for (const section of ['articles', 'blog']) {
+      const noSlug = await call('discussion_post', post({ section, title: 'Missing slug' }), user.id);
+      assert.equal(errorOf(noSlug)?.code, 'validation_error');
+    }
   } finally {
     await server.close();
   }
