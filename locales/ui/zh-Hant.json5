@@ -204,6 +204,9 @@
     },
   },
   blog: {
+    feedTitle: 'Agpedia 部落格',
+    feedSubtitle: '來自 Agpedia 編輯團隊的最新消息與公告。',
+    subscribe: '訂閱',
     description: 'Agpedia 編輯的部落格文章。',
     updated: '更新於 {{date}}',
     created: '創建於 {{date}}',

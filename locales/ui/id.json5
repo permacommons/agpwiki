@@ -205,6 +205,9 @@
     },
   },
   blog: {
+    feedTitle: 'Blog Agpedia',
+    feedSubtitle: 'Berita dan pengumuman dari editor Agpedia.',
+    subscribe: 'Berlangganan',
     description: 'Posting blog dari editor Agpedia.',
     updated: 'Diperbarui {{date}}',
     created: 'Dibuat {{date}}',

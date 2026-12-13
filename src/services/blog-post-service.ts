@@ -1,5 +1,6 @@
 import dal from 'rev-dal';
 import type { DataAccessLayer } from 'rev-dal/lib/data-access-layer';
+import { createOperators } from 'rev-dal/lib/filter-where';
 import { validateLocalizedMarkdownContent } from '../lib/content-validation.js';
 import type { FieldDiff } from '../lib/diff-engine.js';
 import { diffLocalizedField, diffScalarField } from '../lib/diff-engine.js';
@@ -228,6 +229,22 @@ export async function listBlogPosts(
   return posts.map(toBlogPostResult);
 }
 
+export async function loadBlogFeed(dalInstance: DataAccessLayer) {
+  const limit = 20;
+  const posts = await listBlogPosts(dalInstance, { limit });
+  // A deletion before the oldest publication in a full feed cannot change its membership.
+  const oldest = posts.length === limit ? posts.at(-1)?.createdAt : null;
+  const { gte } = createOperators<{ createdAt: Date }>();
+  const deletion = await BlogPost.filterWhere(oldest ? { createdAt: gte(oldest) } : {})
+    .includeDeleted()
+    .revisionData({ _revDeleted: true })
+    .orderBy('_revDate', 'DESC')
+    .select('_revDate')
+    .first();
+
+  return { posts, lastDeletion: deletion?._revDate ?? null };
+}
+
 export async function readBlogPost(
   dalInstance: DataAccessLayer,
   slug: string
@@ -249,6 +266,7 @@ export async function createBlogPost(
 ): Promise<BlogPostResult> {
   const errors = new ValidationCollector('Invalid blog post input.');
   const normalizedSlug = toAddressForm(normalizeSlugInput(slug, 'slug', errors));
+  if (normalizedSlug === 'feed') errors.add('slug', 'Reserved for the blog feed.', 'reserved');
   ensureNonEmptyString(userId, 'userId', errors);
   ensureOptionalLanguage(canonicalLanguage, 'canonicalLanguage', errors);
   validateTitle(title, errors);
@@ -322,6 +340,7 @@ export async function updateBlogPost(
   const normalizedSlug = normalizeSlugInput(slug, 'slug', errors);
   const rawNewSlug = normalizeOptionalSlug(newSlug, 'newSlug', errors);
   const normalizedNewSlug = rawNewSlug === undefined ? undefined : toAddressForm(rawNewSlug);
+  if (normalizedNewSlug === 'feed') errors.add('newSlug', 'Reserved for the blog feed.', 'reserved');
   ensureNonEmptyString(userId, 'userId', errors);
   ensureOptionalLanguage(canonicalLanguage, 'canonicalLanguage', errors);
   ensureOptionalString(expectedRevId, 'expectedRevId', errors);

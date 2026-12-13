@@ -22,6 +22,7 @@ import {
 } from '../services/blog-post-service.js';
 import { loadCitationEntriesForSources } from '../services/citation-render-service.js';
 import { loadMediaEntriesForSources } from '../services/media-render-service.js';
+import { blogFeedUrl, renderBlogFeed } from './blog-feed.js';
 import { renderDiscussionUnderPost } from './discussion.js';
 import { prependAccountBanner } from './lib/account-banner.js';
 import { canonicalUrlFor, queryStringOf } from './lib/canonical.js';
@@ -37,6 +38,9 @@ import { fetchUserNames, renderRevisionHistory } from './lib/history.js';
 import { hasInvalidRevisionQuery, renderNotFound } from './lib/not-found.js';
 
 const { mlString } = dal;
+
+const feedIcon =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="5" cy="19" r="2" fill="currentColor" stroke="none"/><path d="M4 11a9 9 0 0 1 9 9M4 4a16 16 0 0 1 16 16"/></svg>';
 
 export const registerBlogRoutes = (app: Express) => {
   app.get('/blog', async (req, res) => {
@@ -107,14 +111,19 @@ export const registerBlogRoutes = (app: Express) => {
         )
       ).join('');
 
+      const feedUrl = blogFeedUrl(res.locals.locale);
       const bodyHtml = `<div class="blog-list">
-  <p>${req.t('blog.description')}</p>
+  <div class="blog-intro">
+    <p>${req.t('blog.description')}</p>
+    <a class="blog-subscribe" href="${escapeHtml(feedUrl)}">${feedIcon}${req.t('blog.subscribe')}</a>
+  </div>
   <ol class="post-list">${items}</ol>
 </div>`;
 
       const labelHtml = `<div class="page-label">${req.t('label.blogPost')}</div>`;
       res.render('layout', {
         title: prepareTitle(req.t('page.blog')),
+        feedUrl,
         labelHtml,
         bodyHtml,
         topHtml: prependAccountBanner(res),
@@ -123,6 +132,15 @@ export const registerBlogRoutes = (app: Express) => {
       const message = error instanceof Error ? error.message : String(error);
       res.status(500).type('text').send(req.t('page.serverError'));
       console.error('Failed to render blog list:', message);
+    }
+  });
+
+  app.get('/blog/feed', async (req, res) => {
+    try {
+      res.type('application/atom+xml').send(await renderBlogFeed(req));
+    } catch (error) {
+      res.status(500).type('text').send(req.t('page.serverError'));
+      console.error('Failed to render blog feed:', error);
     }
   });
 
@@ -333,6 +351,7 @@ export const registerBlogRoutes = (app: Express) => {
         !revIdParam && !diffFrom && !diffTo ? await renderDiscussionUnderPost(dalInstance, req, res, post) : '';
       res.render('layout', {
         title: prepareTitle(title),
+        feedUrl: blogFeedUrl(langOverride ?? res.locals.locale),
         canonicalUrl: canonicalUrlFor(`/blog/${encodeURIComponent(post.slug)}`),
         labelHtml,
         bodyHtml: `${summaryHtml}${bodyHtml}${metaHtml}${languageRow}${discussionHtml}`,

@@ -19,7 +19,7 @@
    i18n-identical-allowlist:
    {
      // Blog is also the local word; A–Z is a shared alphabetical-sort label.
-     "de": ["home.blogLabel", "tool.pagesSortTitle"],
+     "de": ["forum.category.blog", "home.blogLabel", "home.blogTitle", "nav.blog", "page.blog", "tool.pagesSortTitle"],
      "eo": ["tool.pagesSortTitle"],
      "es": ["home.blogLabel", "tool.pagesSortTitle"],
      "fr": ["home.blogLabel", "tool.pagesSortTitle"],
@@ -476,6 +476,9 @@
     }
   },
   "blog": {
+    "feedTitle": "Agpedia Blog",
+    "feedSubtitle": "News and announcements from Agpedia editors.",
+    "subscribe": "Subscribe",
     "description": "Blog posts from Agpedia editors.",
     "updated": "Updated {{date}}",
     "created": "Created {{date}}"

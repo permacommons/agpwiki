@@ -205,6 +205,9 @@
     },
   },
   blog: {
+    feedTitle: 'Blog Agpedie',
+    feedSubtitle: 'Novinky a oznamy od redaktorov Agpedie.',
+    subscribe: 'Odoberať',
     description: 'Blogové príspevky od editorov Agpedia.',
     updated: 'Aktualizované {{date}}',
     created: 'Vytvorené {{date}}',

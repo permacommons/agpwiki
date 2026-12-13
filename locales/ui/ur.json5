@@ -205,6 +205,9 @@
     },
   },
   blog: {
+    feedTitle: 'Agpedia کا بلاگ',
+    feedSubtitle: 'Agpedia کے مدیران کی جانب سے خبریں اور اعلانات۔',
+    subscribe: 'سبسکرائب کریں',
     description: 'Agpedia کے مدیران کی بلاگ پوسٹس۔',
     updated: 'تازہ کاری {{date}}',
     created: 'بنایا گیا {{date}}',

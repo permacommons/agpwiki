@@ -204,6 +204,9 @@
     },
   },
   blog: {
+    feedTitle: 'Agpediaブログ',
+    feedSubtitle: 'Agpedia編集部からのニュースとお知らせ。',
+    subscribe: '購読する',
     description: 'Agpedia編集者によるブログ記事。',
     updated: '更新日 {{date}}',
     created: '作成日 {{date}}',

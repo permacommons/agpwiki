@@ -205,6 +205,9 @@
     },
   },
   blog: {
+    feedTitle: 'Блог Agpedia',
+    feedSubtitle: 'Новини та оголошення від редакторів Agpedia.',
+    subscribe: 'Підписатися',
     description: 'Блогові дописи редакторів Agpedia.',
     updated: 'Оновлено {{date}}',
     created: 'Створено {{date}}',

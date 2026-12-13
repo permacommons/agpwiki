@@ -204,6 +204,9 @@
     },
   },
   blog: {
+    feedTitle: 'مدونة Agpedia',
+    feedSubtitle: 'أخبار وإعلانات من محرري Agpedia.',
+    subscribe: 'اشترك',
     description: 'مشاركات المدونة من محرري Agpedia.',
     updated: 'محدث في {{date}}',
     created: 'تم إنشاؤه في {{date}}',

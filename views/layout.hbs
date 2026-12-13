@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{{title}}</title>
     {{#if canonicalUrl}}<link rel="canonical" href="{{canonicalUrl}}" />{{/if}}
+    {{#if feedUrl}}<link rel="alternate" type="application/atom+xml" href="{{feedUrl}}" title="{{__ 'blog.feedTitle'}}" />{{/if}}
     {{#if relPrev}}<link rel="prev" href="{{relPrev}}" />{{/if}}
     {{#if relNext}}<link rel="next" href="{{relNext}}" />{{/if}}
     {{#if noindex}}<meta name="robots" content="noindex" />{{/if}}

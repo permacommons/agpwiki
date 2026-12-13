@@ -204,6 +204,9 @@
     },
   },
   blog: {
+    feedTitle: 'Agpedia Blogu',
+    feedSubtitle: 'Agpedia editörlerinden haberler ve duyurular.',
+    subscribe: 'Abone ol',
     description: 'Agpedia editörlerinden blog yazıları.',
     updated: 'Güncellendi {{date}}',
     created: 'Oluşturuldu {{date}}',

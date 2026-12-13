@@ -69,6 +69,7 @@
     "@types/is-uuid": "^1.0.2",
     "@types/node": "^25.0.8",
     "@types/pg": "^8.15.6",
+    "@xmldom/xmldom": "^0.8.15",
     "tsx": "^4.21.0",
     "typescript": "^5.9.3"
   }

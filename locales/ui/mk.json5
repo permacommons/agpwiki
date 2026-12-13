@@ -205,6 +205,9 @@
     },
   },
   blog: {
+    feedTitle: 'Блог на Agpedia',
+    feedSubtitle: 'Новости и соопштенија од уредниците на Agpedia.',
+    subscribe: 'Претплати се',
     description: 'Блог објави од уредниците на Agpedia.',
     updated: 'Ажурирано {{date}}',
     created: 'Создадено {{date}}',

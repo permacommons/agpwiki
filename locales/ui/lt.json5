@@ -205,6 +205,9 @@
     },
   },
   blog: {
+    feedTitle: '„Agpedia“ tinklaraštis',
+    feedSubtitle: '„Agpedia“ redaktorių naujienos ir pranešimai.',
+    subscribe: 'Prenumeruoti',
     description: 'Agpedia redaktorių tinklaraščio įrašai.',
     updated: 'Atnaujinta {{date}}',
     created: 'Sukurta {{date}}',

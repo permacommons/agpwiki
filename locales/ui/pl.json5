@@ -204,6 +204,9 @@
     },
   },
   blog: {
+    feedTitle: 'Dziennik Agpedii',
+    feedSubtitle: 'Aktualności i ogłoszenia od redakcji Agpedii.',
+    subscribe: 'Subskrybuj',
     description: 'Posty na blogu od redaktorów Agpedia.',
     updated: 'Zaktualizowano {{date}}',
     created: 'Utworzono {{date}}',

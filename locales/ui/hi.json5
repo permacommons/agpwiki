@@ -205,6 +205,9 @@
     },
   },
   blog: {
+    feedTitle: 'Agpedia ब्लॉग',
+    feedSubtitle: 'Agpedia के संपादकों की ओर से समाचार और घोषणाएँ।',
+    subscribe: 'सदस्यता लें',
     description: 'Agpedia संपादकों की ब्लॉग पोस्टें।',
     updated: '{{date}} को अपडेट किया गया',
     created: '{{date}} को बनाया गया',
