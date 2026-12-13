@@ -32,13 +32,20 @@ test('isBlockedSlug allows comments and bare suffix names but blocks check route
   assert.equal(isBlockedSlug('foo/checks'), true);
 });
 
-test('isBlockedSlug reserves permanent links while allowing other id addresses', () => {
+test('isBlockedSlug reserves permanent links', () => {
   const id = '82796d63-a4e1-47d1-9f29-11a703d7dcc9';
   assert.equal(isBlockedSlug(`id/${id}`), true);
   assert.equal(isBlockedSlug(`ID/${id.toUpperCase()}`), true);
-  assert.equal(isBlockedSlug('id/guide'), false);
-  assert.equal(isBlockedSlug(`id/${id}/guide`), false);
   assert.equal(isBlockedSlug(`meta/id/${id}`), false);
+});
+
+test('isBlockedSlug reserves addresses that start with a language code, in any letter case', () => {
+  for (const slug of ['de/moonshot-ai', 'id/guide', 'pt-PT/tea', 'pt-pt/tea', 'zh-hant/tea', 'ZH-HANT/tea', 'en', 'fr']) {
+    assert.equal(isBlockedSlug(slug), true, slug);
+  }
+  for (const slug of ['dex/tea', 'deutsch', 'meta/de/tea', 'english-tea', 'pt-br/tea', 'idaho']) {
+    assert.equal(isBlockedSlug(slug), false, slug);
+  }
 });
 
 test('isBlockedSlug blocks dot segments anywhere in a slug', () => {

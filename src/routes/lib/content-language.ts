@@ -1,4 +1,5 @@
 import languages from '../../../locales/languages.js';
+import { languagesWithText } from '../../lib/language-paths.js';
 import { escapeHtml, type LanguageOption } from '../../render.js';
 
 type QueryParams = Record<string, string>;
@@ -21,19 +22,7 @@ export const extractQueryParams = (query: Record<string, unknown>): QueryParams 
 
 export const getAvailableLanguages = (
   ...values: Array<Record<string, string> | null | undefined>
-): string[] => {
-  const available = new Set<string>();
-  for (const value of values) {
-    if (!value) continue;
-    for (const [lang, text] of Object.entries(value)) {
-      if (!languages.isValid(lang)) continue;
-      if (typeof text === 'string' && text.trim().length > 0) {
-        available.add(lang);
-      }
-    }
-  }
-  return languages.getValidLanguages().filter(lang => available.has(lang));
-};
+): string[] => languagesWithText(...values);
 
 export const normalizeOverrideLang = (override?: string): string | undefined => {
   if (typeof override !== 'string') return undefined;
@@ -66,6 +55,11 @@ export const resolveContentLanguage = ({
   return 'en';
 };
 
+const queryOf = (params: QueryParams) => {
+  const query = new URLSearchParams(params).toString();
+  return query ? `?${query}` : '';
+};
+
 const buildContentLangHref = (
   path: string,
   queryParams: QueryParams,
@@ -84,6 +78,7 @@ export const renderContentLanguageRow = ({
   languageOptions,
   path,
   queryParams,
+  pathFor,
   fragment,
   nativeLabels = false,
 }: {
@@ -93,6 +88,8 @@ export const renderContentLanguageRow = ({
   languageOptions: LanguageOption[];
   path: string;
   queryParams: QueryParams;
+  // Each language's own address; without it, chips add ?lang= to `path`.
+  pathFor?: (lang: string) => string;
   fragment?: string;
   nativeLabels?: boolean;
 }): string => {
@@ -107,7 +104,9 @@ export const renderContentLanguageRow = ({
       const chipLabel = nativeLabels
         ? new Intl.DisplayNames(lang, { type: 'language', languageDisplay: 'standard' }).of(lang) ?? lang
         : labels.get(lang) ?? lang;
-      const href = buildContentLangHref(path, params, lang) + (fragment ? `#${fragment}` : '');
+      const href =
+        (pathFor ? `${pathFor(lang)}${queryOf(params)}` : buildContentLangHref(path, params, lang)) +
+        (fragment ? `#${fragment}` : '');
       const isActive = lang === currentLang;
       const className = `content-language-chip${isActive ? ' content-language-chip--active' : ''}`;
       return `<a class="${className}" href="${escapeHtml(href)}" title="${escapeHtml(

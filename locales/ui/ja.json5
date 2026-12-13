@@ -1,6 +1,7 @@
 {
   site: {
     name: 'Agpedia',
+    "description": "Agpedia：考えるための百科事典。AI と調べ、コミュニティが見守る。共通の価値観を土台に。",
   },
   nav: {
     "contribute": "参加する",
@@ -187,6 +188,8 @@
     "wikidata": "ウィキデータ:",
   },
   language: {
+    "alsoAvailable": "このページは{{language}}でも読めます。",
+    "notTranslated": "このページはまだ{{language}}に翻訳されていないため、{{shownLanguage}}で表示しています。",
     selector: '言語',
     available: '利用可能な言語',
   },

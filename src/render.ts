@@ -7,6 +7,7 @@ import MarkdownIt from 'markdown-it';
 import { escapeHtml } from './lib/html.js';
 import type { MediaRegistryEntry } from './lib/media-render.js';
 import type { MentionMap } from './lib/mentions.js';
+import { documentTitle } from './lib/seo.js';
 import { normalizeLineEndings } from './lib/text-normalization.js';
 import { parseWikiLinkSlug } from './lib/wiki-links.js';
 import citationsPlugin from './markdown/citations.js';
@@ -184,6 +185,9 @@ markdown.renderer.rules.link_open = (tokens, idx, options, env, self) => {
     }
     tokens[idx].attrSet('data-wiki-link', 'true');
     tokens[idx].attrSet('data-wiki-link-slug', slug);
+    if (wikiLinks?.pathPrefix && href && /^\/(?!\/)/.test(href.trim())) {
+      tokens[idx].attrSet('href', `${wikiLinks.pathPrefix}${href.trim()}`);
+    }
   } else if ((env as RenderEnv).nofollowLinks && href && /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(href)) {
     tokens[idx].attrSet('rel', 'nofollow ugc');
   }
@@ -430,6 +434,9 @@ export type RenderMarkdownOptions = {
   citationIdPrefix?: string;
   wikiLinks?: {
     missingSlugs: Set<string>;
+    // Put in front of site-relative wiki links, such as "/de" on a page read
+    // in German, so readers stay in the language they chose.
+    pathPrefix?: string;
   };
   mediaRegistry?: Map<string, MediaRegistryEntry>;
   locale?: string;
@@ -532,6 +539,12 @@ Handlebars.registerPartial(
 );
 
 Handlebars.registerHelper('eq', (a: unknown, b: unknown) => a === b);
+// Titles reach the layout either escaped (SafeString) or as plain text.
+Handlebars.registerHelper('documentTitle', (value: unknown) => {
+  const html =
+    value instanceof Handlebars.SafeString ? value.toString() : escapeHtml(typeof value === 'string' ? value : '');
+  return new Handlebars.SafeString(documentTitle(html));
+});
 Handlebars.registerHelper('urlencode', (value: unknown) =>
   encodeURIComponent(typeof value === 'string' ? value : '')
 );

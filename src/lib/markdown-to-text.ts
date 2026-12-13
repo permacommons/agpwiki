@@ -21,9 +21,25 @@ const textOf = (tokens: Token[]): string => {
   return text;
 };
 
-export const markdownToPlainText = (markdown: string): string =>
-  textOf(plainTextParser.parse(markdown, {}))
+const tidy = (text: string) =>
+  text
     .replace(/\s+([,.;:!?])/g, '$1')
     .replace(/\s+/g, ' ')
     .trim();
+
+export const markdownToPlainText = (markdown: string): string =>
+  tidy(textOf(plainTextParser.parse(markdown, {})));
+
+/** The text of the first paragraph that has any, as plain text. */
+export const firstParagraphPlainText = (markdown: string): string => {
+  const tokens = plainTextParser.parse(markdown, {});
+  for (let index = 0; index < tokens.length; index += 1) {
+    if (tokens[index].type !== 'paragraph_open') continue;
+    const inline = tokens[index + 1];
+    if (inline?.type !== 'inline') continue;
+    const text = tidy(textOf([inline]));
+    if (text) return text;
+  }
+  return '';
+};
 

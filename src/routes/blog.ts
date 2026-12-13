@@ -3,7 +3,9 @@ import type { Express } from 'express';
 import dal from 'rev-dal';
 import { initializePostgreSQL } from '../db.js';
 import { NotFoundError } from '../lib/errors.js';
+import { openGraphLocale } from '../lib/language-paths.js';
 import { resolveSafeText } from '../lib/safe-text.js';
+import { absoluteUrl, describeMarkdown, firstImageSource, previewImageSource } from '../lib/seo.js';
 import { toAddressForm } from '../lib/slug.js';
 import {
   escapeHtml,
@@ -22,6 +24,7 @@ import {
 } from '../services/blog-post-service.js';
 import { loadCitationEntriesForSources } from '../services/citation-render-service.js';
 import { loadMediaEntriesForSources } from '../services/media-render-service.js';
+import { getSiteBaseUrl } from '../services/site-config.js';
 import { renderDiscussionUnderPost } from './discussion.js';
 import { prependAccountBanner } from './lib/account-banner.js';
 import { canonicalUrlFor, queryStringOf } from './lib/canonical.js';
@@ -331,9 +334,14 @@ export const registerBlogRoutes = (app: Express) => {
       // The discussion follows the current version of the post.
       const discussionHtml =
         !revIdParam && !diffFrom && !diffTo ? await renderDiscussionUnderPost(dalInstance, req, res, post) : '';
+      const previewImage = [summaryHtml, bodyHtml].map(firstImageSource).find(Boolean);
       res.render('layout', {
         title: prepareTitle(title),
         canonicalUrl: canonicalUrlFor(`/blog/${encodeURIComponent(post.slug)}`),
+        metaDescription: describeMarkdown(summary) || describeMarkdown(bodySource),
+        ogType: 'article',
+        ogImage: previewImage ? absoluteUrl(getSiteBaseUrl(), previewImageSource(previewImage)) : undefined,
+        ogLocale: openGraphLocale(contentLang),
         labelHtml,
         bodyHtml: `${summaryHtml}${bodyHtml}${metaHtml}${languageRow}${discussionHtml}`,
         topHtml: prependAccountBanner(res, topHtml),

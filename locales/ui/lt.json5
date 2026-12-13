@@ -1,6 +1,7 @@
 {
   site: {
     name: 'Agpedia',
+    "description": "Agpedia: Enciklopedija, padedanti mąstyti. Tyrinėjama pasitelkiant DI. Prižiūrima bendruomenės. Grindžiama bendromis vertybėmis.",
   },
   nav: {
     "contribute": "Prisidėti",
@@ -188,6 +189,8 @@
     "wikidata": "Vikiduomenys:",
   },
   language: {
+    "alsoAvailable": "Šis puslapis taip pat yra šia kalba: {{language}}.",
+    "notTranslated": "Šio puslapio dar nėra šia kalba: {{language}}. Jis rodomas šia kalba: {{shownLanguage}}.",
     selector: 'Kalba',
     available: 'Prieinama',
   },

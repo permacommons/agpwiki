@@ -1,6 +1,7 @@
 {
   site: {
     name: 'Agpedia',
+    "description": "Agpedia: Birlikte düşünmek için bir ansiklopedi. Yapay zekâ yardımıyla araştırılır. Bir topluluğun gözetimindedir. Ortak değerlere dayanır.",
   },
   nav: {
     "contribute": "Katkıda bulun",
@@ -187,6 +188,8 @@
     "wikidata": "Vikiveri:",
   },
   language: {
+    "alsoAvailable": "Bu sayfa şu dilde de mevcut: {{language}}.",
+    "notTranslated": "Bu sayfa henüz şu dilde mevcut değil: {{language}}. Sayfa şu dilde gösteriliyor: {{shownLanguage}}.",
     selector: 'Dil',
     available: 'Şu dillerde mevcut',
   },

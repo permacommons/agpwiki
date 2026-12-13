@@ -1,3 +1,4 @@
+import { decodeHTML } from 'entities';
 import type { Express, Request, Response } from 'express';
 import dal from 'rev-dal';
 import { resolveSessionUser } from '../auth/session.js';
@@ -14,6 +15,14 @@ import {
   ValidationError,
 } from '../lib/errors.js';
 import { forumPageCategory } from '../lib/forum-paths.js';
+import {
+  canonicalLocaleCode,
+  explicitLanguageAddress,
+  languageAddress,
+  offeredLanguage,
+  pageDisplayLanguage,
+  plainAddressLanguage,
+} from '../lib/language-paths.js';
 import { isArticleSlug, isDraftSlug, resolvePageAddress } from '../lib/page-address.js';
 import type { PageCheckMetrics } from '../lib/page-checks.js';
 import { kindForPageSlug } from '../lib/page-views.js';
@@ -23,6 +32,7 @@ import {
   resolveSafeText,
   resolveSafeTextWithFallback,
 } from '../lib/safe-text.js';
+import { SITE_NAME } from '../lib/seo.js';
 import { encodeSlugPath, isBlockedSlug, normalizeSlug, toAddressForm } from '../lib/slug.js';
 import { normalizeLineEndings } from '../lib/text-normalization.js';
 import { isUuid } from '../lib/uuid.js';
@@ -41,8 +51,10 @@ import {
   escapeHtml,
   formatDateUTC,
   iconWarningTriangle,
+  type LanguageOption,
   prepareTitle,
   renderMarkdown,
+  renderText,
   renderToc,
 } from '../render.js';
 import { loadCitationEntriesForSources } from '../services/citation-render-service.js';
@@ -74,6 +86,8 @@ import {
   setProposalStatus,
 } from '../services/proposal-status-service.js';
 import { pullRequestStates } from '../services/pull-request-state.js';
+import { getSiteBaseUrl } from '../services/site-config.js';
+import { getSitemapXml } from '../services/sitemap-service.js';
 import {
   buildLocalWikiPreview,
   fetchWikipediaPreviewForSlug,
@@ -110,6 +124,7 @@ import { renderDraftBanner } from './lib/draft-banner.js';
 import { renderFollowControl } from './lib/follow-control.js';
 import { fetchUserMap, fetchUserNames, renderRevisionHistory } from './lib/history.js';
 import { renderHomePage, WELCOME_TOOLS_ANCHOR } from './lib/home-sections.js';
+import { LANGUAGE_PLACEHOLDER, languageName, renderTranslationOffer } from './lib/language-notice.js';
 import {
   createPreviewHandler,
   renderMarkdownPreviewHtml,
@@ -127,6 +142,7 @@ import {
   renderPageChecksList,
   renderPageChecksSummary,
 } from './lib/page-checks.js';
+import { buildWikiPageHead, websiteJsonLd } from './lib/page-head.js';
 import { renderPageTabs } from './lib/page-tabs.js';
 import {
   loadProfileContext,
@@ -164,7 +180,7 @@ const OPERATOR_EDIT_BANNER_COOKIE = 'agpwiki_operator_edit_banner_dismissed';
 
 // Tool pages, checks and editing screens are for contributors, not search
 // engines. Forum threads stay crawlable: they are the site's discussions.
-const ROBOTS_TXT = [
+const robotsTxt = () => [
   'User-agent: *',
   'Disallow: /tool/',
   'Allow: /tool/forum',
@@ -176,11 +192,16 @@ const ROBOTS_TXT = [
   'Disallow: /set-locale',
   'Disallow: /*/checks',
   'Disallow: /*/operator-edit',
+  'Allow: /tool/pages',
+  '',
+  `Sitemap: ${getSiteBaseUrl()}/sitemap.xml`,
   '',
 ].join('\n');
 
+// With a language, the address names it even when it is the page's canonical
+// language, so a reader returning from an edit stays in that language.
 const pageViewPath = (slug: string, lang?: string) =>
-  lang ? `/${encodeSlugPath(slug)}?lang=${encodeURIComponent(lang)}` : `/${encodeSlugPath(slug)}`;
+  lang ? explicitLanguageAddress(`/${encodeSlugPath(slug)}`, lang) : `/${encodeSlugPath(slug)}`;
 
 const iconLock =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><path d="M256 160L256 224L384 224L384 160C384 124.7 355.3 96 320 96C284.7 96 256 124.7 256 160zM192 224L192 160C192 89.3 249.3 32 320 32C390.7 32 448 89.3 448 160L448 224C483.3 224 512 252.7 512 288L512 512C512 547.3 483.3 576 448 576L192 576C156.7 576 128 547.3 128 512L128 288C128 252.7 156.7 224 192 224z"/></svg>';
@@ -539,7 +560,18 @@ export const registerPageRoutes = (app: Express) => {
   });
 
   app.get('/robots.txt', (_req, res) => {
-    res.type('text/plain').send(ROBOTS_TXT);
+    res.type('text/plain').send(robotsTxt());
+  });
+
+  app.get('/sitemap.xml', async (req, res) => {
+    try {
+      const xml = await getSitemapXml(await initializePostgreSQL());
+      res.type('application/xml').send(xml);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      res.status(500).type('text').send(req.t('page.serverError'));
+      console.error('Failed to build sitemap:', message);
+    }
   });
 
   app.get('/health', (_req, res) => {
@@ -1545,12 +1577,14 @@ export const registerPageRoutes = (app: Express) => {
 
   app.get(/^\/(.+)$/, async (req, res) => {
     const slug = req.params[0];
+    // Set when the address starts with a language, as in /de/moonshot-ai.
+    const addressLang = res.locals.languagePrefix as string | undefined;
+    const addressPrefix = addressLang ? `/${addressLang}` : '';
     const revIdParam = typeof req.query.rev === 'string' ? req.query.rev : undefined;
     const diffFrom = typeof req.query.diffFrom === 'string' ? req.query.diffFrom : undefined;
     const diffTo = typeof req.query.diffTo === 'string' ? req.query.diffTo : undefined;
     const formatParam = typeof req.query.format === 'string' ? req.query.format : undefined;
     const langParam = typeof req.query.lang === 'string' ? req.query.lang : undefined;
-    const langOverride = normalizeOverrideLang(langParam);
 
     if (isBlockedSlug(toAddressForm(slug)) || slug.includes('\0')) {
       renderNotFound(req, res);
@@ -1570,7 +1604,7 @@ export const registerPageRoutes = (app: Express) => {
             const addressForm = toAddressForm(slug);
             const match = addressForm !== slug ? await findCurrentPageBySlugOrAlias(addressForm) : null;
             if (match) {
-              res.redirect(301, `${slugPath(match.slug)}${queryStringOf(req.originalUrl)}`);
+              res.redirect(301, `${addressPrefix}${slugPath(match.slug)}${queryStringOf(req.originalUrl)}`);
               return null;
             }
             // Every contributor has a profile, with or without text of their own.
@@ -1590,7 +1624,7 @@ export const registerPageRoutes = (app: Express) => {
       if (!pageResult) return;
       const { page, revisionsResult } = pageResult;
       if (page.slug !== slug) {
-        res.redirect(301, `${slugPath(page.slug)}${queryStringOf(req.originalUrl)}`);
+        res.redirect(301, `${addressPrefix}${slugPath(page.slug)}${queryStringOf(req.originalUrl)}`);
         return;
       }
       const session = await resolveSessionUser(req);
@@ -1632,11 +1666,51 @@ export const registerPageRoutes = (app: Express) => {
         selectedRevision.body,
         isCurrentWelcome ? undefined : selectedRevision.title
       );
-      const contentLang = resolveContentLanguage({
-        uiLocale: res.locals.locale,
-        override: langOverride,
-        availableLangs,
-      });
+      const plainPath = slugPath(page.slug);
+      const plainLang = plainAddressLanguage(page.canonicalLanguage, availableLangs);
+      if (langParam !== undefined) {
+        // ?lang= was how translations were addressed before they had addresses of their own.
+        const requested = canonicalLocaleCode(langParam);
+        const params = new URLSearchParams(queryStringOf(req.originalUrl));
+        params.delete('lang');
+        const rest = params.size ? `?${params}` : '';
+        const target = requested ? languageAddress(plainPath, requested, plainLang) : `${addressPrefix}${plainPath}`;
+        res.redirect(301, `${target}${rest}`);
+        return;
+      }
+      const chosenLang = canonicalLocaleCode(req.cookies?.locale);
+      if (!addressLang) {
+        // What a plain address shows depends on the language menu's cookie,
+        // and the interface language also on the browser's preferences.
+        res.vary('Accept-Language');
+        res.vary('Cookie');
+        if (chosenLang && chosenLang !== plainLang && availableLangs.includes(chosenLang)) {
+          res.redirect(302, `/${chosenLang}${plainPath}${queryStringOf(req.originalUrl)}`);
+          return;
+        }
+      }
+      const contentLang = pageDisplayLanguage({ addressLang, plainLang, availableLangs });
+      const languageLabel = (code: string) =>
+        (res.locals.languageOptions as LanguageOption[] | undefined)?.find(option => option.code === code)?.label ??
+        code;
+      const offerLang =
+        !addressLang && !chosenLang
+          ? offeredLanguage({ preferred: req.acceptsLanguages(), shownLang: contentLang, availableLangs })
+          : null;
+      const languageNoticeHtml = offerLang
+        ? renderTranslationOffer({
+            lang: offerLang,
+            href: languageAddress(plainPath, offerLang, plainLang),
+            text: req.t('language.alsoAvailable', { lng: offerLang, language: LANGUAGE_PLACEHOLDER }),
+          })
+        : addressLang && addressLang !== contentLang
+          ? `<p class="language-notice" role="note">${escapeHtml(
+              req.t('language.notTranslated', {
+                language: languageName(addressLang, addressLang),
+                shownLanguage: languageName(contentLang, addressLang),
+              })
+            )}</p>`
+          : '';
       const markdownOptions = {
         backToCitationLabel: req.t('citation.backToCitationAria', {
           defaultValue: 'Back to citation',
@@ -1708,6 +1782,7 @@ export const registerPageRoutes = (app: Express) => {
           sectionEditLink,
           wikiLinks: {
             missingSlugs: missingLinkSlugs,
+            pathPrefix: addressPrefix || undefined,
           },
           mediaRegistry,
           locale: res.locals.locale as string | undefined,
@@ -1733,13 +1808,9 @@ export const registerPageRoutes = (app: Express) => {
             ? `${diff.toRevId} (${formatDateUTC(diff.to.revDate)})`
             : diff.toRevId;
           const diffLabels = getDiffLabels(req.t);
-          const baseHref = `/${encodeSlugPath(canonicalSlug)}`;
-          const fromHref = langOverride
-            ? `${baseHref}?rev=${diffFrom}&lang=${encodeURIComponent(langOverride)}`
-            : `${baseHref}?rev=${diffFrom}`;
-          const toHref = langOverride
-            ? `${baseHref}?rev=${diffTo}&lang=${encodeURIComponent(langOverride)}`
-            : `${baseHref}?rev=${diffTo}`;
+          const baseHref = `${addressPrefix}${plainPath}`;
+          const fromHref = `${baseHref}?rev=${diffFrom}`;
+          const toHref = `${baseHref}?rev=${diffTo}`;
           const fields = Object.entries(diff.fields).map(([fieldKey, fieldDiff]) => ({
             key: fieldKey,
             diff: fieldDiff,
@@ -1825,9 +1896,7 @@ export const registerPageRoutes = (app: Express) => {
         revTags: rev.revTags ?? null,
       }));
       const queryParams = extractQueryParams(req.query);
-      const historyAction = langOverride && !isCurrentWelcome
-        ? `/${canonicalSlug}?lang=${encodeURIComponent(langOverride)}`
-        : `/${canonicalSlug}`;
+      const historyAction = `${addressPrefix}${plainPath}`;
       const [canRestore, canRollback] = editability.isEditable
         ? await Promise.all([
             canUseRevertAction(dalInstance, session?.userId, 'restore'),
@@ -1843,11 +1912,7 @@ export const registerPageRoutes = (app: Express) => {
         diffFrom,
         diffTo,
         action: historyAction,
-        lang: isCurrentWelcome ? langOverride : undefined,
-        viewHref: revId =>
-          langOverride
-            ? `/${canonicalSlug}?rev=${revId}&lang=${encodeURIComponent(langOverride)}`
-            : `/${canonicalSlug}?rev=${revId}`,
+        viewHref: revId => `${addressPrefix}${plainPath}?rev=${revId}`,
         extraActions: (rev, index) => {
           if (index === 0) {
             return rollbackOffered
@@ -1900,6 +1965,9 @@ export const registerPageRoutes = (app: Express) => {
         languageOptions: res.locals.languageOptions,
         path: req.path,
         queryParams,
+        // Every language, the canonical one too, has an address that names it,
+        // so a reader can choose it over the language menu's choice.
+        pathFor: lang => explicitLanguageAddress(plainPath, lang),
         fragment: isCurrentWelcome ? WELCOME_TOOLS_ANCHOR : undefined,
         nativeLabels: isCurrentWelcome,
       });
@@ -1912,9 +1980,7 @@ export const registerPageRoutes = (app: Express) => {
         signedIn,
         visible: canShowOperatorEditLink,
         operatorEditHref: operatorEditPath(canonicalSlug, contentLang),
-        loginHref: `/tool/login?redirect=${encodeURIComponent(
-          pageViewPath(canonicalSlug, langOverride)
-        )}`,
+        loginHref: `/tool/login?redirect=${encodeURIComponent(`${addressPrefix}${plainPath}`)}`,
         signupHref: '/tool/create-account',
         t: req.t,
       });
@@ -1941,7 +2007,7 @@ export const registerPageRoutes = (app: Express) => {
           ? ''
           : renderPageTabs({
               isArticle: showsAsArticle,
-              pageHref: pageViewPath(canonicalSlug, langOverride),
+              pageHref: `${addressPrefix}${plainPath}`,
               isCurrentView,
               discussHref: forumPath || null,
               discussCount: discussionCategory
@@ -2017,7 +2083,7 @@ export const registerPageRoutes = (app: Express) => {
           ? renderHomePage({
               sections: await loadHomeSections(dalInstance, res.locals.locale),
               articleCount: await getArticleCount(),
-              welcomeHtml: bodyHtml,
+              welcomeHtml: `${languageNoticeHtml}${bodyHtml}`,
               welcomeLanguage: resolvedBody?.lang,
               welcomeLanguageRow: availableLangs.length > 1 ? languageRow : '',
               welcomeHistoryHtml: historyHtml,
@@ -2033,8 +2099,8 @@ export const registerPageRoutes = (app: Express) => {
                 help: req.t(follow.following ? 'pageTabs.followingHelp' : 'pageTabs.followHelp'),
                 t: req.t,
               }) : '',
-              welcomeFallbackLanguage: !langOverride && bodySource && contentLang !== res.locals.locale
-                ? res.locals.languageOptions.find((option: { code: string }) => option.code === contentLang)?.label ?? contentLang
+              welcomeFallbackLanguage: !languageNoticeHtml && bodySource && contentLang !== res.locals.locale
+                ? languageLabel(contentLang)
                 : undefined,
               editHref: canEditDirectly ? operatorEditPath(canonicalSlug, contentLang) : null,
               signedIn,
@@ -2065,6 +2131,24 @@ export const registerPageRoutes = (app: Express) => {
             }
           : undefined
       );
+      // Old revisions, diffs, drafts, draft proposals and profiles stay out of search engines.
+      const noindex =
+        Boolean(selectedRevId) || isDraft || selectedRevision.proposal?.status === 'draft' || Boolean(profile);
+      const displayTitle = profile ? profile.owner.displayName : title;
+      const head = buildWikiPageHead({
+        plainPath,
+        shownLang: contentLang,
+        plainLang,
+        addressLang,
+        availableLangs,
+        indexable: !noindex,
+        isArticle,
+        title: decodeHTML(renderText(displayTitle)),
+        bodyMarkdown: bodySource,
+        imageSourcesHtml: [infoboxHtml, bodyHtml],
+        datePublished: revisions.at(-1)?.revDate,
+        dateModified: revisions[0]?.revDate,
+      });
       if (isCurrentView) {
         const pageView: PageViewTag = {
           pageId: page.id,
@@ -2073,18 +2157,29 @@ export const registerPageRoutes = (app: Express) => {
         };
         res.locals.pageView = pageView;
       }
+      const homeTitle = showHome ? `${SITE_NAME} – ${req.t('home.heroTitle')}` : undefined;
       res.render('layout', {
-        title: prepareTitle(profile ? profile.owner.displayName : title),
-        canonicalUrl: canonicalUrlFor(slugPath(canonicalSlug)),
+        title: prepareTitle(displayTitle),
+        documentTitleText: homeTitle,
+        ogTitle: homeTitle,
+        canonicalUrl: head.canonicalUrl,
         pageStatisticsUrl: isCurrentView && !isDraft ? pageStatisticsPath(canonicalSlug) : null,
+        hreflangAlternates: head.hreflangAlternates,
+        metaDescription: head.metaDescription,
+        ogType: head.ogType,
+        ogImage: head.ogImage,
+        ogLocale: head.ogLocale,
+        ogLocaleAlternates: head.ogLocaleAlternates,
+        jsonLd: showHome
+          ? websiteJsonLd({ description: res.locals.siteDescription as string, inLanguage: contentLang })
+          : head.jsonLd,
         // Copied by the "Permanent link" item of the Tools menu.
         permanentLinkUrl: canonicalUrlFor(`/id/${page.id}`),
-        // Old revisions, diffs, drafts, draft proposals and profiles stay out of search engines.
-        noindex: Boolean(selectedRevId) || isDraft || selectedRevision.proposal?.status === 'draft' || Boolean(profile),
+        noindex,
         labelHtml,
         tabsHtml,
         homeHtml,
-        bodyHtml: `${draftBannerHtml}${draftNoticeHtml}${issuesNoticeHtml}${proposalHtml}${infoboxHtml}${bodyHtml}${signoffsHtml}${wikidataHtml}${languageRow}${forumLinkHtml}${discussionHtml}`,
+        bodyHtml: `${languageNoticeHtml}${draftBannerHtml}${draftNoticeHtml}${issuesNoticeHtml}${proposalHtml}${infoboxHtml}${bodyHtml}${signoffsHtml}${wikidataHtml}${languageRow}${forumLinkHtml}${discussionHtml}`,
         topHtml: prependAccountBanner(res, topHtml),
         sidebarHtml,
         sidebarRight: Boolean(profile),

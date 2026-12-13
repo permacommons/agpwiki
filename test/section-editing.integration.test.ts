@@ -243,7 +243,7 @@ test('Editors see section edit links; the section form edits and saves only that
 
     const saved = await post({ body: 'Uses text,\r\nnow longer.', summary: 'more detail' });
     assert.equal(saved.status, 303);
-    assert.equal(saved.headers.get('location'), `/${slug}?lang=en`);
+    assert.equal(saved.headers.get('location'), `/en/${slug}`);
     const body = await currentBody(slug);
     assert.equal(body, BODY.replace('Uses text.\n', 'Uses text,\nnow longer.\n'));
     const summary = (

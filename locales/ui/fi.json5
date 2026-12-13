@@ -1,6 +1,7 @@
 {
   site: {
     name: 'Agpedia',
+    "description": "Agpedia: Tietosanakirja ajattelun tueksi. Tutkittu tekoälyn avulla. Yhteisön valvoma. Yhteisiin arvoihin perustuva.",
   },
   nav: {
     "contribute": "Osallistu",
@@ -188,6 +189,8 @@
     "wikidata": "Wikidata:",
   },
   language: {
+    "alsoAvailable": "Tämä sivu on saatavilla myös kielellä {{language}}.",
+    "notTranslated": "Tätä sivua ei ole vielä saatavilla kielellä {{language}}, joten se näytetään kielellä {{shownLanguage}}.",
     selector: 'Kieli',
     available: 'Saatavilla',
   },
