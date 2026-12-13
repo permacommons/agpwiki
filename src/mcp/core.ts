@@ -41,7 +41,7 @@ import {
   type ArticleIssueKind,
   listArticlesWithIssues,
 } from '../services/article-issues-service.js';
-import { canUseBlogAdminTools, canUseBlogAuthorTools, canUseWikiAdminTools } from '../services/authorization.js';
+import { canUseBlogAdminTools, canUseWikiAdminTools, canWriteBlogPosts } from '../services/authorization.js';
 import {
   type BlogPostDeleteInput,
   type BlogPostResult,
@@ -1093,7 +1093,7 @@ export const createMcpServer = (options: CreateMcpServerOptions = {}) => {
     })
   );
 
-  const historyKinds: readonly HistoryKind[] = canUseBlogAuthorTools(userRoles)
+  const historyKinds: readonly HistoryKind[] = canWriteBlogPosts(userRoles)
     ? HISTORY_KINDS
     : HISTORY_KINDS.filter(kind => kind !== 'blog_post');
   const historyTargetSchema = {
@@ -2387,7 +2387,7 @@ export const createMcpServer = (options: CreateMcpServerOptions = {}) => {
   if (!canUseBlogAdminTools(userRoles)) {
     blogDeleteTool.disable();
   }
-  if (!canUseBlogAuthorTools(userRoles)) {
+  if (!canWriteBlogPosts(userRoles)) {
     blogCreateTool.disable();
     blogUpdateTool.disable();
   }

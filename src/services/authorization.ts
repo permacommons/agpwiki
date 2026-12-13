@@ -4,6 +4,7 @@ import {
   BLOG_ADMIN_ROLE,
   BLOG_AUTHOR_ROLE,
   FORUM_MODERATOR_ROLE,
+  getUserRoles,
   hasRole,
   SITE_ADMIN_ROLE,
   userHasRole,
@@ -14,7 +15,7 @@ export const canUseWikiAdminTools = (roles: string[]) => hasRole(roles, WIKI_ADM
 
 export const canUseBlogAdminTools = (roles: string[]) => hasRole(roles, BLOG_ADMIN_ROLE);
 
-export const canUseBlogAuthorTools = (roles: string[]) =>
+export const canWriteBlogPosts = (roles: string[]) =>
   hasRole(roles, BLOG_AUTHOR_ROLE) || hasRole(roles, BLOG_ADMIN_ROLE);
 
 const assertUserHasRole = async (
@@ -48,6 +49,12 @@ export const assertCanDeleteMedia = async (dal: DataAccessLayer, userId: string)
 
 export const assertCanDeletePageCheck = async (dal: DataAccessLayer, userId: string) =>
   assertUserHasRole(dal, userId, WIKI_ADMIN_ROLE);
+
+export const assertCanWriteBlogPosts = async (dal: DataAccessLayer, userId: string) => {
+  if (!canWriteBlogPosts(await getUserRoles(dal, userId))) {
+    throw new ForbiddenError(`User does not have the ${BLOG_AUTHOR_ROLE} or ${BLOG_ADMIN_ROLE} role.`);
+  }
+};
 
 export const assertCanDeleteBlogPost = async (dal: DataAccessLayer, userId: string) =>
   assertUserHasRole(dal, userId, BLOG_ADMIN_ROLE);
