@@ -5,7 +5,6 @@ import type { FieldDiff } from '../lib/diff-engine.js';
 import { diffLocalizedField, diffScalarField } from '../lib/diff-engine.js';
 import {
   ConflictError,
-  ForbiddenError,
   NotFoundError,
   ValidationCollector,
   ValidationError,
@@ -16,12 +15,11 @@ import { toAddressForm } from '../lib/slug.js';
 import BlogPost from '../models/blog-post.js';
 import type { BlogPostInstance } from '../models/manifests/blog-post.js';
 import PostAlias from '../models/post-alias.js';
-import { assertCanDeleteBlogPost } from './authorization.js';
+import { assertCanDeleteBlogPost, assertCanWriteBlogPosts } from './authorization.js';
 import { validateCitationClaimRefs } from './citation-claim-validation-service.js';
 import { validateMediaRefs } from './media-reference-validation-service.js';
 import { assertExpectedRevision, saveWithExpectedRevision } from './revision-precondition.js';
 import { applyDeletionRevisionSummary } from './revision-summary.js';
-import { BLOG_AUTHOR_ROLE, userHasRole } from './roles.js';
 import {
   ensureNonEmptyString,
   ensureOptionalLanguage,
@@ -186,13 +184,6 @@ const toBlogPostRevisionResult = (post: BlogPostInstance): BlogPostRevisionResul
   oldRevOf: post._oldRevOf ?? null,
 });
 
-const requireBlogAuthor = async (dalInstance: DataAccessLayer, userId: string) => {
-  const hasAuthorRole = await userHasRole(dalInstance, userId, BLOG_AUTHOR_ROLE);
-  if (!hasAuthorRole) {
-    throw new ForbiddenError(`User does not have ${BLOG_AUTHOR_ROLE} role.`);
-  }
-};
-
 export interface BlogPostListResult {
   hint: string;
   posts: Array<{ slug: string; name: string }>;
@@ -275,7 +266,7 @@ export async function createBlogPost(
     validateNoStandardMarkdownImages,
   ]);
   errors.throwIfAny();
-  await requireBlogAuthor(dalInstance, userId);
+  await assertCanWriteBlogPosts(dalInstance, userId);
 
   const existing = await findCurrentPostBySlug(normalizedSlug);
   if (existing) {
@@ -349,7 +340,7 @@ export async function updateBlogPost(
     validateNoStandardMarkdownImages,
   ]);
   errors.throwIfAny();
-  await requireBlogAuthor(dalInstance, userId);
+  await assertCanWriteBlogPosts(dalInstance, userId);
 
   const post = await findCurrentPostBySlugOrAlias(dalInstance, normalizedSlug);
   if (!post) {

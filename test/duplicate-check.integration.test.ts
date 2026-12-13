@@ -367,7 +367,7 @@ test('MCP transport supports meta duplicate discovery, refusal and override', as
     assert.equal((refused.structuredContent as { error: { code: string } }).error.code, 'possible_duplicate');
     const accepted = await call('wiki_createPage', { ...duplicate, notDuplicateOf: [input.slug] });
     assert.equal(accepted.isError, undefined);
-    const history = await call('wiki_listRevisions', { slug: duplicate.slug });
+    const history = await call('history_list', { kind: 'page', slug: duplicate.slug });
     const tags = (history.structuredContent as { revisions: Array<{ revTags: string[] }> }).revisions[0].revTags;
     assert.ok(tags.includes(`not-duplicate-of:${input.slug}`));
     assert.ok(tags.includes('agent:namespace-flow-test'));

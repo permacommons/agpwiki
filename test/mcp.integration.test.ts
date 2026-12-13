@@ -263,7 +263,8 @@ test('MCP reads return one language by default and compact history', async () =>
   assert.equal(missing.isError, true);
   assert.match(JSON.stringify(missing.structuredContent), /Available languages: de, en/);
 
-  const oldRevision = await callTool<{ revision: Read }>(tools, 'wiki_readRevision', {
+  const oldRevision = await callTool<{ revision: Read }>(tools, 'history_read', {
+    kind: 'page',
     slug,
     revId: created.currentRevId,
     lang: 'en',
@@ -274,7 +275,8 @@ test('MCP reads return one language by default and compact history', async () =>
     selectedLanguage: string;
     fields: { body?: { modified: Record<string, { unifiedDiff: string; from?: string }> } };
   };
-  const diff = await callTool<Diff>(tools, 'wiki_diffRevisions', {
+  const diff = await callTool<Diff>(tools, 'history_diff', {
+    kind: 'page',
     slug,
     fromRevId: created.currentRevId,
     toRevId: updated.currentRevId,
@@ -282,13 +284,15 @@ test('MCP reads return one language by default and compact history', async () =>
   });
   assert.match(diff.fields.body?.modified.en.unifiedDiff ?? '', /\+English text, revised\./);
   assert.equal(diff.fields.body?.modified.en.from, undefined);
-  const defaultDiff = await callTool<Diff>(tools, 'wiki_diffRevisions', {
+  const defaultDiff = await callTool<Diff>(tools, 'history_diff', {
+    kind: 'page',
     slug,
     fromRevId: created.currentRevId,
   });
   assert.equal(defaultDiff.selectedLanguage, 'de');
   assert.equal(defaultDiff.fields.body, undefined);
-  const fullDiff = await callTool<Diff>(tools, 'wiki_diffRevisions', {
+  const fullDiff = await callTool<Diff>(tools, 'history_diff', {
+    kind: 'page',
     slug,
     fromRevId: created.currentRevId,
     lang: '*',
@@ -301,12 +305,12 @@ test('MCP reads return one language by default and compact history', async () =>
     nextOffset: number | null;
     revisions: Array<Record<string, unknown>>;
   };
-  const firstPage = await callTool<List>(tools, 'wiki_listRevisions', { slug, limit: 1 });
+  const firstPage = await callTool<List>(tools, 'history_list', { kind: 'page', slug, limit: 1 });
   assert.equal(firstPage.total, 2);
   assert.equal(firstPage.nextOffset, 1);
   assert.equal(firstPage.revisions[0].revId, updated.currentRevId);
   assert.equal('body' in firstPage.revisions[0], false);
-  const secondPage = await callTool<List>(tools, 'wiki_listRevisions', { slug, limit: 1, offset: 1 });
+  const secondPage = await callTool<List>(tools, 'history_list', { kind: 'page', slug, limit: 1, offset: 1 });
   assert.equal(secondPage.nextOffset, null);
   assert.equal(secondPage.revisions[0].revId, created.currentRevId);
 });
@@ -343,18 +347,18 @@ test('MCP diffs allow an explicit language removed from the target revision', as
 
   for (const toRevId of [updated.currentRevId, undefined]) {
     const args = { slug, fromRevId: created.currentRevId, toRevId };
-    const diff = await callTool<Diff>(tools, 'wiki_diffRevisions', { ...args, lang: 'de' });
+    const diff = await callTool<Diff>(tools, 'history_diff', { kind: 'page', ...args, lang: 'de' });
     assert.equal(diff.selectedLanguage, 'de');
     assert.deepEqual(diff.availableLanguages, ['de', 'en']);
     assert.deepEqual(diff.fields.body?.removed, [
       { lang: 'de', characters: 'Deutscher Text.\n'.length },
     ]);
 
-    const defaultDiff = await callTool<Diff>(tools, 'wiki_diffRevisions', args);
+    const defaultDiff = await callTool<Diff>(tools, 'history_diff', { kind: 'page', ...args });
     assert.equal(defaultDiff.selectedLanguage, 'en');
     assert.equal(defaultDiff.fields.body, undefined);
 
-    const missing = await tools.wiki_diffRevisions.handler({ ...args, lang: 'ja' });
+    const missing = await tools.history_diff.handler({ kind: 'page', ...args, lang: 'ja' });
     assert.equal(missing.isError, true);
     assert.match(JSON.stringify(missing.structuredContent), /Available languages: de, en/);
   }
@@ -842,8 +846,8 @@ for (const { tool, args } of wikiHistoryCases) {
 
     const previous = await callTool<RevisionRead<WikiRevisionFields>>(
       tools,
-      'wiki_readRevision',
-      { slug, revId: before.currentRevId, lang: '*' }
+      'history_read',
+      { kind: 'page', slug, revId: before.currentRevId, lang: '*' }
     );
     assert.equal(previous.revision.revId, before.currentRevId);
     assert.equal(previous.revision.body?.en, HISTORY_ORIGINAL_BODY_EN);
@@ -870,7 +874,7 @@ test('MCP blog_updatePost leaves the previous blog revision intact', async () =>
   const user = await createTestUser();
   await grantRoleUpsert(dal, user.id, BLOG_AUTHOR_ROLE);
 
-  const { server } = createMcpServer();
+  const { server } = createMcpServer({ userRoles: [BLOG_AUTHOR_ROLE] });
   const tools = getToolHandlers(server);
   const authInfo = { extra: { userId: user.id } };
 
@@ -906,7 +910,8 @@ test('MCP blog_updatePost leaves the previous blog revision intact', async () =>
     summary: Record<string, string> | null;
     body: Record<string, string> | null;
   };
-  const previous = await callTool<RevisionRead<BlogFields>>(tools, 'blog_readRevision', {
+  const previous = await callTool<RevisionRead<BlogFields>>(tools, 'history_read', {
+    kind: 'blog_post',
     slug,
     revId: created.currentRevId,
   });
@@ -966,8 +971,8 @@ test('MCP citation_update and claim_update leave previous revisions intact', asy
   type CitationFields = { data: Record<string, unknown> | null };
   const previousCitation = await callTool<RevisionRead<CitationFields>>(
     tools,
-    'citation_readRevision',
-    { key, revId: createdCitation.currentRevId }
+    'history_read',
+    { kind: 'citation', key, revId: createdCitation.currentRevId }
   );
   assert.equal(previousCitation.revision.data?.title, 'Old citation title');
   assert.deepEqual(previousCitation.revision.data?.author, originalData.author);
@@ -1020,8 +1025,8 @@ test('MCP citation_update and claim_update leave previous revisions intact', asy
   };
   const previousClaim = await callTool<RevisionRead<ClaimFields>>(
     tools,
-    'claim_readRevision',
-    { key, claimId, revId: createdClaim.currentRevId }
+    'history_read',
+    { kind: 'claim', key, claimId, revId: createdClaim.currentRevId }
   );
   assert.deepEqual(previousClaim.revision.assertion, {
     en: 'Old assertion.',
@@ -1109,8 +1114,8 @@ test('MCP page_check_update leaves the previous page check revision intact', asy
   };
   const previous = await callTool<RevisionRead<CheckFields>>(
     tools,
-    'page_check_readRevision',
-    { checkId: created.id, revId: created.currentRevId }
+    'history_read',
+    { kind: 'check', checkId: created.id, revId: created.currentRevId }
   );
   assert.equal(previous.revision.status, 'in_progress');
   assert.deepEqual(previous.revision.checkResults, {
