@@ -1,5 +1,6 @@
 import dal from 'rev-dal';
 import type { DataAccessLayer } from 'rev-dal/lib/data-access-layer';
+import { createOperators } from 'rev-dal/lib/filter-where';
 import { validateLocalizedMarkdownContent } from '../lib/content-validation.js';
 import type { FieldDiff } from '../lib/diff-engine.js';
 import { diffLocalizedField, diffScalarField } from '../lib/diff-engine.js';
@@ -226,6 +227,22 @@ export async function listBlogPosts(
     .offset(normalizedOffset)
     .run();
   return posts.map(toBlogPostResult);
+}
+
+export async function loadBlogFeed(dalInstance: DataAccessLayer) {
+  const limit = 20;
+  const posts = await listBlogPosts(dalInstance, { limit });
+  // A deletion before the oldest publication in a full feed cannot change its membership.
+  const oldest = posts.length === limit ? posts.at(-1)?.createdAt : null;
+  const { gte } = createOperators<{ createdAt: Date }>();
+  const deletion = await BlogPost.filterWhere(oldest ? { createdAt: gte(oldest) } : {})
+    .includeDeleted()
+    .revisionData({ _revDeleted: true })
+    .orderBy('_revDate', 'DESC')
+    .select('_revDate')
+    .first();
+
+  return { posts, lastDeletion: deletion?._revDate ?? null };
 }
 
 export async function readBlogPost(

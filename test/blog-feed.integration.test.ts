@@ -65,7 +65,7 @@ test('Blog discovery and Atom feed follow publications, translations and edits',
   const post = await createBlogPost(dal, {
     slug, canonicalLanguage: 'fr',
     title: { en: 'Hello', fr: 'Une &amp; deux', de: 'Hallo' },
-    summary: { en: 'English', fr: '**Résumé**' },
+    summary: { en: 'English', fr: '**Résumé** [Lire](#details)' },
     body: {
       en: 'English', de: 'Guten Tag',
       fr: '[Lire](/meta/scope?a=1&b=2) [@feed-source]\n\n![Photo](/media/photo){size=500}',
@@ -94,13 +94,23 @@ test('Blog discovery and Atom feed follow publications, translations and edits',
   assert.ok(content.includes(`href="${base}/meta/scope?a=1&amp;b=2"`));
   assert.ok(content.includes(`src="${base}/media-files/photo/500?v=`));
   assert.ok(content.includes('Source title'));
-  assert.ok(content.includes(`href="${base}/blog/announcement#`));
+  const frenchUrl = base + '/blog/announcement?lang=fr';
+  assert.equal(entry.getElementsByTagName('link')[0]?.getAttribute('href'), frenchUrl);
+  assert.ok(content.includes(`href="${frenchUrl}#`));
+  const fallback = parse(await (await fetch(feed + '?lang=es')).text());
+  const untranslated = fallback.getElementsByTagName('entry')[0]!;
+  assert.equal(untranslated.getElementsByTagName('link')[0]?.getAttribute('href'), frenchUrl);
+  assert.ok(untranslated.getElementsByTagName('content')[0]?.textContent?.includes(`href="${frenchUrl}#`));
   const conditional = () => fetch(feed, { headers: { 'If-None-Match': etag }, cache: 'force-cache' });
   assert.equal((await conditional()).status, 304);
   const german = parse(await (await fetch(feed + '?lang=de')).text());
+  const translated = german.getElementsByTagName('entry')[0]!;
+  assert.equal(translated.getElementsByTagName('link')[0]?.getAttribute('href'), base + '/blog/announcement?lang=de');
   assert.match(german.getElementsByTagName('content')[0]?.textContent ?? '', /Guten Tag/);
   assert.equal(german.getElementsByTagName('summary')[0]?.getAttribute('xml:lang'), 'fr');
-  assert.match(german.getElementsByTagName('summary')[0]?.textContent ?? '', /<strong>Résumé<\/strong>/);
+  const summary = german.getElementsByTagName('summary')[0]?.textContent ?? '';
+  assert.match(summary, /<strong>Résumé<\/strong>/);
+  assert.ok(summary.includes(`href="${frenchUrl}#details"`));
 
   await createBlogPost(dal, { slug: 'newer', title: { en: 'Newer' } }, user.id);
   const edited = await updateBlogPost(dal, { slug, newSlug: 'renamed', revSummary }, user.id);
@@ -110,13 +120,28 @@ test('Blog discovery and Atom feed follow publications, translations and edits',
   assert.equal(updated.getElementsByTagName('updated')[0]?.textContent, edited.updatedAt?.toISOString());
   const renamed = updated.getElementsByTagName('entry')[1]!;
   assert.equal(renamed.getElementsByTagName('id')[0]?.textContent, 'urn:uuid:' + post.id);
-  assert.equal(renamed.getElementsByTagName('link')[0]?.getAttribute('href'), base + '/blog/renamed');
+  assert.equal(renamed.getElementsByTagName('link')[0]?.getAttribute('href'), base + '/blog/renamed?lang=fr');
   assert.equal(renamed.getElementsByTagName('published')[0]?.textContent, post.createdAt?.toISOString());
   assert.equal(renamed.getElementsByTagName('updated')[0]?.textContent, edited.updatedAt?.toISOString());
   await deleteBlogPost(dal, { slug: 'newer', revSummary }, user.id);
-  assert.equal(parse(await (await fetch(feed)).text()).getElementsByTagName('entry').length, 1);
+  const afterDeletion = parse(await (await fetch(feed)).text());
+  assert.equal(afterDeletion.getElementsByTagName('entry').length, 1);
+  const deletionTime = afterDeletion.getElementsByTagName('updated')[0]!.textContent!;
+  assert.ok(deletionTime > edited.updatedAt!.toISOString());
+  await deleteBlogPost(dal, { slug: 'renamed', revSummary }, user.id);
+  const emptied = parse(await (await fetch(feed)).text());
+  assert.equal(emptied.getElementsByTagName('entry').length, 0);
+  const emptiedTime = emptied.getElementsByTagName('updated')[0]!.textContent!;
+  assert.ok(emptiedTime > deletionTime);
+  const polled = parse(await (await fetch(feed)).text());
+  assert.equal(polled.getElementsByTagName('updated')[0]?.textContent, emptiedTime);
+
+  await createBlogPost(dal, { slug: 'outside-window' }, user.id);
   for (let i = 0; i < 20; i++) await createBlogPost(dal, { slug: 'post-' + i }, user.id);
-  const recent = parse(await (await fetch(feed)).text()).getElementsByTagName('entry');
+  const fullFeed = await (await fetch(feed)).text();
+  await deleteBlogPost(dal, { slug: 'outside-window', revSummary }, user.id);
+  assert.equal(await (await fetch(feed)).text(), fullFeed);
+  const recent = parse(fullFeed).getElementsByTagName('entry');
   assert.equal(recent.length, 20);
   assert.equal(recent[0]?.getElementsByTagName('title')[0]?.textContent, 'post-19');
   assert.equal(recent[19]?.getElementsByTagName('title')[0]?.textContent, 'post-0');
