@@ -205,6 +205,9 @@
     },
   },
   blog: {
+    feedTitle: 'Blogo de Agpedia',
+    feedSubtitle: 'Novaĵoj kaj anoncoj de la redaktantoj de Agpedia.',
+    subscribe: 'Aboni',
     description: 'Blogaj afiŝoj de Agpedia-redaktoroj.',
     updated: 'Ĝisdatigita {{date}}',
     created: 'Kreita {{date}}',

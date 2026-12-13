@@ -204,6 +204,9 @@
     },
   },
   blog: {
+    feedTitle: 'Agpedia 博客',
+    feedSubtitle: '来自 Agpedia 编辑团队的新闻和公告。',
+    subscribe: '订阅',
     description: 'Agpedia 编辑的博客文章。',
     updated: '更新于 {{date}}',
     created: '创建于 {{date}}',

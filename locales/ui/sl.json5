@@ -205,6 +205,9 @@
     },
   },
   blog: {
+    feedTitle: 'Blog Agpedie',
+    feedSubtitle: 'Novice in obvestila urednikov Agpedie.',
+    subscribe: 'Naroči se',
     description: 'Blog objave urednikov Agpedie.',
     updated: 'Posodobljeno {{date}}',
     created: 'Ustvarjeno {{date}}',

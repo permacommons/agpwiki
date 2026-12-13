@@ -249,6 +249,7 @@ export async function createBlogPost(
 ): Promise<BlogPostResult> {
   const errors = new ValidationCollector('Invalid blog post input.');
   const normalizedSlug = toAddressForm(normalizeSlugInput(slug, 'slug', errors));
+  if (normalizedSlug === 'feed') errors.add('slug', 'Reserved for the blog feed.', 'reserved');
   ensureNonEmptyString(userId, 'userId', errors);
   ensureOptionalLanguage(canonicalLanguage, 'canonicalLanguage', errors);
   validateTitle(title, errors);
@@ -322,6 +323,7 @@ export async function updateBlogPost(
   const normalizedSlug = normalizeSlugInput(slug, 'slug', errors);
   const rawNewSlug = normalizeOptionalSlug(newSlug, 'newSlug', errors);
   const normalizedNewSlug = rawNewSlug === undefined ? undefined : toAddressForm(rawNewSlug);
+  if (normalizedNewSlug === 'feed') errors.add('newSlug', 'Reserved for the blog feed.', 'reserved');
   ensureNonEmptyString(userId, 'userId', errors);
   ensureOptionalLanguage(canonicalLanguage, 'canonicalLanguage', errors);
   ensureOptionalString(expectedRevId, 'expectedRevId', errors);

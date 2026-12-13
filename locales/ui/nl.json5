@@ -205,6 +205,9 @@
     },
   },
   blog: {
+    feedTitle: 'Agpedia-blog',
+    feedSubtitle: 'Nieuws en aankondigingen van de redactie van Agpedia.',
+    subscribe: 'Abonneren',
     description: 'Blogposts van Agpedia-redacteuren.',
     updated: 'Bijgewerkt op {{date}}',
     created: 'Aangemaakt op {{date}}',

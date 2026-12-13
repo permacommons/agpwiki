@@ -204,6 +204,9 @@
     },
   },
   blog: {
+    feedTitle: 'Agpedia 블로그',
+    feedSubtitle: 'Agpedia 편집진이 전하는 소식과 공지 사항입니다.',
+    subscribe: '구독하기',
     description: 'Agpedia 에디터들의 블로그 게시물.',
     updated: '업데이트 {{date}}',
     created: '작성일 {{date}}',

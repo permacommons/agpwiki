@@ -205,6 +205,9 @@
     },
   },
   blog: {
+    feedTitle: 'Az Agpedia naplója',
+    feedSubtitle: 'Hírek és közlemények az Agpedia szerkesztőitől.',
+    subscribe: 'Feliratkozás',
     description: 'Az Agpedia szerkesztőinek naplóbejegyzései.',
     updated: 'Frissítve: {{date}}',
     created: 'Létrehozva: {{date}}',

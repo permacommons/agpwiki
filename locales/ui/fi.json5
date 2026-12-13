@@ -205,6 +205,9 @@
     },
   },
   blog: {
+    feedTitle: 'Agpedian blogi',
+    feedSubtitle: 'Uutisia ja tiedotteita Agpedian toimittajilta.',
+    subscribe: 'Tilaa',
     description: 'Agpedian toimittajien blogikirjoitukset.',
     updated: 'Päivitetty {{date}}',
     created: 'Luotu {{date}}',

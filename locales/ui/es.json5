@@ -204,6 +204,9 @@
     },
   },
   blog: {
+    feedTitle: 'Blog de Agpedia',
+    feedSubtitle: 'Noticias y anuncios de los editores de Agpedia.',
+    subscribe: 'Suscribirse',
     description: 'Entradas de blog de los editores de Agpedia.',
     updated: 'Actualizado el {{date}}',
     created: 'Creado el {{date}}',

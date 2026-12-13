@@ -205,6 +205,9 @@
     },
   },
   blog: {
+    feedTitle: 'Agpedias blogg',
+    feedSubtitle: 'Nyheter och meddelanden från Agpedias redaktörer.',
+    subscribe: 'Prenumerera',
     description: 'Blogginlägg från Agpedias redaktörer.',
     updated: 'Uppdaterad {{date}}',
     created: 'Skapad {{date}}',
