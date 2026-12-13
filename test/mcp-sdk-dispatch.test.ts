@@ -25,7 +25,7 @@ const fixture = async () => {
     async (uri, variables) => ({ contents: [{ uri: uri.toString(), text: String(variables.id) }] }));
   installSdkRequestHandlers(server, error => ({
     isError: true, content: [], structuredContent: toToolErrorPayload(error),
-  }));
+  }), { removedTools: { old_echo: { replacement: 'echo', howTo: 'Pass text.' } } });
   const client = new Client({ name: 'dispatch-client', version: '1' });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   await server.connect(serverTransport);
@@ -51,6 +51,11 @@ test('SDK dispatch preserves tool validation, errors, and live registration', as
   assert.equal(invalid.fieldErrors?.[0].field, 'text');
   assert.equal((await errorOf('echo', { text: 'rejected' })).code, 'validation_error');
   assert.equal((await errorOf('missing')).code, 'invalid_request');
+  const removed = await errorOf('old_echo', { anything: true });
+  assert.equal(removed.code, 'unsupported');
+  assert.equal(removed.message, 'Tool old_echo was removed. Use echo. Pass text.');
+  assert.deepEqual(removed.details, { tool: 'old_echo', replacement: 'echo' });
+  assert.equal((await errorOf('toString')).code, 'invalid_request');
   assert.equal((await errorOf('fail')).code, 'forbidden');
   await assert.rejects(
     () => call('echo', { text: 'hello' }, { ttl: 1000 }),

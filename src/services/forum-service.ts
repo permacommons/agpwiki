@@ -419,11 +419,14 @@ export const listForumThreads = async (
   }));
 };
 
+export const readForumThreadMetadata = async (threadId: string): Promise<ForumThreadResult> =>
+  toForumThreadResult(await requireThread(threadId));
+
 export const readForumThread = async (
   _dalInstance: DataAccessLayer,
   threadId: string
 ): Promise<ForumThreadDetailResult> => {
-  const thread = await requireThread(threadId);
+  const thread = await readForumThreadMetadata(threadId);
   const rows = await ForumComment.filterWhere({ threadId: thread.id })
     .orderBy('createdAt', 'ASC')
     .orderBy('_revDate', 'ASC')
@@ -432,7 +435,7 @@ export const readForumThread = async (
 
   return {
     thread: {
-      ...toForumThreadResult(thread),
+      ...thread,
       commentCount: comments.length,
     },
     comments,
