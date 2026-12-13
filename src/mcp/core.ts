@@ -170,7 +170,7 @@ import {
 } from '../services/wiki-page-service.js';
 import { resolveAuthUserId } from './auth.js';
 import { toToolErrorPayload } from './errors.js';
-import { HISTORY_KINDS, HISTORY_TARGET_FIELDS, type HistoryKind, type HistoryTargetInput } from './history.js';
+import { HISTORY_KINDS, HISTORY_TARGET_FIELDS, type HistoryTargetInput } from './history.js';
 import { registerPrompts } from './prompts.js';
 import { REMOVED_TOOLS } from './removed-tools.js';
 import { createLocalizedSchemas, dateTimeParam, intParam, uuidParam } from './schema.js';
@@ -217,7 +217,7 @@ const PAGE_CHECK_STATUS_MAX_LENGTH = 32;
 // they connect.
 export const SERVER_INSTRUCTIONS = [
   'Agpedia is a wiki written and maintained through these tools, under policies on the wiki itself.',
-  'Policy: before your first edit, read /meta/policy with wiki_readPage and the pages it marks as required reading, and follow them. Every write tool takes policyHash: the contentHash of /meta/policy from that read. When the policy changes, writes fail with precondition_failed until you read it again.',
+  'Policy: before your first edit, read /meta/policy with wiki_readPage and the pages it marks as required reading, and follow them. Every wiki write tool takes policyHash: the contentHash of /meta/policy from that read. When the policy changes, writes fail with precondition_failed until you read it again.',
   `Pages: a page slug is its address, such as "albert-einstein" or "meta/values" (max ${SLUG_MAX_LENGTH} characters). Wherever a tool takes a page slug you may pass the page's permanent ID instead (the UUID in its /id/ link).`,
   'Revisions: reads return currentRevId. Pass it as expectedRevId (baseRevId for wiki_applyPatch) when you edit, so edits saved since your read are not overwritten. On a precondition_failed or conflict error nothing was written: read the document again, reapply your change to the current version, and retry.',
   'Language maps: localized fields (title, body, summary, revSummary and others) are objects keyed by locale code, e.g. {"en":"..."}; set a language to null to remove it. Locale codes are listed at agpwiki://locales; only "pt-PT" and "zh-Hant" take a qualifier.',
@@ -1093,13 +1093,10 @@ export const createMcpServer = (options: CreateMcpServerOptions = {}) => {
     })
   );
 
-  const historyKinds: readonly HistoryKind[] = canWriteBlogPosts(userRoles)
-    ? HISTORY_KINDS
-    : HISTORY_KINDS.filter(kind => kind !== 'blog_post');
   const historyTargetSchema = {
     kind: z
-      .enum(historyKinds as [HistoryKind, ...HistoryKind[]])
-      .describe(`What the history is of. Identify it with: ${historyKinds.map(kind => `${kind}: ${HISTORY_TARGET_FIELDS[kind].join(' + ')}`).join('; ')}.`),
+      .enum(HISTORY_KINDS)
+      .describe(`What the history is of. Identify it with: ${HISTORY_KINDS.map(kind => `${kind}: ${HISTORY_TARGET_FIELDS[kind].join(' + ')}`).join('; ')}.`),
     slug: z.string().optional().describe('page (slug or permanent ID), media or blog_post slug.'),
     key: citationKeySchema.optional(),
     claimId: citationClaimIdSchema.optional(),
@@ -1109,9 +1106,9 @@ export const createMcpServer = (options: CreateMcpServerOptions = {}) => {
   // Each kind is named by its own identifiers; pages may also be named by
   // their permanent ID.
   const resolveHistoryTarget = async (args: HistoryTargetInput) => {
-    if (!historyKinds.includes(args.kind)) {
+    if (!HISTORY_KINDS.includes(args.kind)) {
       throw new ValidationError('Invalid history input.', [
-        { field: 'kind', message: `must be one of: ${historyKinds.join(', ')}.`, code: 'invalid' },
+        { field: 'kind', message: `must be one of: ${HISTORY_KINDS.join(', ')}.`, code: 'invalid' },
       ]);
     }
     const missing = HISTORY_TARGET_FIELDS[args.kind].filter(field => !args[field]);

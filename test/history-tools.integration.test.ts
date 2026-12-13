@@ -64,8 +64,8 @@ test.after(async () => {
   }
 });
 
-const toolsFor = (userRoles: string[] = []) => {
-  const { server } = createMcpServer({ userRoles, skipPolicyCheck: true });
+const toolsForOrdinaryUser = () => {
+  const { server } = createMcpServer({ skipPolicyCheck: true });
   const tools = (server as unknown as { _registeredTools: Record<string, { handler: ToolHandler }> })._registeredTools;
   return async (name: string, args: unknown) => {
     const result = await tools[name].handler(args);
@@ -106,7 +106,7 @@ test('history tools give the same results as the services for every kind', async
   const dal = await getDal();
   const user = await createUser();
   await grantRoleUpsert(dal, user.id, BLOG_AUTHOR_ROLE);
-  const call = toolsFor([BLOG_AUTHOR_ROLE]);
+  const call = toolsForOrdinaryUser();
   const suffix = uniqueSuffix();
 
   const key = `history-cite-${suffix}`;
@@ -228,7 +228,7 @@ test('history tools give the same results as the services for every kind', async
 test('history tools require the fields of their kind', async () => {
   const dal = await getDal();
   const user = await createUser();
-  const call = toolsFor();
+  const call = toolsForOrdinaryUser();
   const slug = `history-fields-${uniqueSuffix()}`;
   const page = await createWikiPage(
     dal,
@@ -247,9 +247,8 @@ test('history tools require the fields of their kind', async () => {
   const unknownKind = errorOf(await call('history_list', { kind: 'wiki', slug }));
   assert.equal(unknownKind.code, 'validation_error');
 
-  // Blog post history is only offered to blog authors and admins.
-  const blogKind = errorOf(await call('history_list', { kind: 'blog_post', slug }));
-  assert.equal(blogKind.code, 'validation_error');
+  const missingBlogSlug = errorOf(await call('history_list', { kind: 'blog_post' }));
+  assert.deepEqual(missingBlogSlug.fieldErrors?.map(entry => entry.field), ['slug']);
 
   const listed = ok(await call('history_list', { kind: 'page', slug, limit: 1 })) as RevisionList & {
     total: number;

@@ -504,9 +504,9 @@ for (const budget of TOOL_LIST_BUDGETS) {
   });
 }
 
-test('MCP blog author tools and blog history are listed only for blog roles', async () => {
-  const kindsOf = (tools: ListedTool[]) => {
-    const history = tools.find(tool => tool.name === 'history_list');
+test('MCP lists blog history for everyone and restricts blog writes by role', async () => {
+  const kindsOf = (tools: ListedTool[], name: string) => {
+    const history = tools.find(tool => tool.name === name);
     const properties = history?.inputSchema.properties as Record<string, { enum?: string[] }>;
     return properties.kind?.enum ?? [];
   };
@@ -517,8 +517,10 @@ test('MCP blog author tools and blog history are listed only for blog roles', as
   assert.ok(!normalNames.has('blog_createPost'));
   assert.ok(!normalNames.has('blog_updatePost'));
   assert.ok(!normalNames.has('blog_deletePost'));
-  assert.ok(!kindsOf(normal).includes('blog_post'));
-  assert.ok(kindsOf(normal).includes('page'));
+  for (const name of ['history_list', 'history_read', 'history_diff']) {
+    assert.ok(kindsOf(normal, name).includes('blog_post'), name);
+    assert.ok(kindsOf(normal, name).includes('page'), name);
+  }
 
   for (const roles of [['blog_author'], ['blog_admin']]) {
     const tools = await listToolsFor(roles);
@@ -526,7 +528,7 @@ test('MCP blog author tools and blog history are listed only for blog roles', as
     assert.ok(names.has('blog_createPost'), `${roles} sees blog_createPost`);
     assert.ok(names.has('blog_updatePost'), `${roles} sees blog_updatePost`);
     assert.equal(names.has('blog_deletePost'), roles[0] === 'blog_admin');
-    assert.ok(kindsOf(tools).includes('blog_post'), `${roles} sees blog post history`);
+    assert.ok(kindsOf(tools, 'history_list').includes('blog_post'), `${roles} sees blog post history`);
   }
 });
 
