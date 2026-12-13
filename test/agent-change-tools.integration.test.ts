@@ -10,6 +10,7 @@ import { createMcpServer } from '../src/mcp/core.js';
 import Citation from '../src/models/citation.js';
 import CitationClaim from '../src/models/citation-claim.js';
 import Media from '../src/models/media.js';
+import Notification from '../src/models/notification.js';
 import PageCheck from '../src/models/page-check.js';
 import type { ChangesSinceResult } from '../src/services/change-service.js';
 import { updatePageCheck } from '../src/services/page-check-service.js';
@@ -86,17 +87,21 @@ test('notifications_list pages through own notifications and notifications_markR
   const reader = await createTestUser('reader');
   const actor = await createTestUser('actor');
   const other = await createTestUser('other');
-  const ids: string[] = [];
-  for (const subject of ['first', 'second', 'third']) {
-    ids.push(
-      await createSiteNotification(dal, {
-        userId: reader.id,
-        kind: 'forum.reply',
-        actorUserId: actor.id,
-        url: '/meta/test',
-        subject,
-      })
-    );
+  const firstId = '00000000-0000-4000-8000-000000000003';
+  for (const [subject, id] of [
+    ['first', firstId],
+    ['third', '00000000-0000-4000-8000-000000000002'],
+    ['second', '00000000-0000-4000-8000-000000000001'],
+  ]) {
+    await dal.getModel(Notification).create({
+      id,
+      userId: reader.id,
+      kind: 'forum.reply',
+      actorUserId: actor.id,
+      url: '/meta/test',
+      subject,
+      createdAt: new Date(subject === 'first' ? '2026-01-01T00:00:00Z' : '2026-01-01T00:00:01Z'),
+    });
   }
   const othersId = await createSiteNotification(dal, {
     userId: other.id,
@@ -129,7 +134,7 @@ test('notifications_list pages through own notifications and notifications_markR
   const marked = await call<{ marked: number; unreadCount: number }>(
     tools,
     'notifications_markRead',
-    { ids: [ids[0], othersId] },
+    { ids: [firstId, othersId] },
     reader.id
   );
   assert.deepEqual(marked, { marked: 1, unreadCount: 2 });
